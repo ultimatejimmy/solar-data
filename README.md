@@ -1,0 +1,23 @@
+# Solar payback dashboard
+
+A static page (`index.html`) that charts monthly solar generation, bills and savings, and projects when
+the system pays for itself. Data lives in `data/`:
+
+- `data/solar.csv` is refreshed weekly by the GitHub Actions workflow from the public Google Sheet.
+- `data/project.csv` holds the fixed project numbers (system cost, tax credit, grant). Edit by hand if they change.
+
+## Set up
+
+1. Create a GitHub repo and push these files to `main`.
+2. Settings > Pages > Build and deployment > Source: **GitHub Actions**.
+3. Actions tab > "Refresh data and deploy" > Run workflow (or wait for Monday).
+4. The site appears at `https://<user>.github.io/<repo>/`.
+
+Notes:
+- The Google Sheet must stay shared as "anyone with the link can view".
+- GitHub Pages is free for public repos only. The page and data will be public.
+- The workflow expects the sheet layout: header row with "Bill Date" in column A, then
+  Generated, Consumed, Net, Total Cost, Amount Saved, Days, Overgeneration Rate, Retail Rate (columns B to I),
+  on the first tab. It skips rows with no Generated/Consumed value and fails loudly if the data looks wrong.
+- Preview locally: `python3 -m http.server` in this folder, then open http://localhost:8000.
+- Test the cleaning script: `python3 scripts/update_data.py raw.csv data/solar.csv`.

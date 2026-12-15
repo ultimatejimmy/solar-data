@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar payback</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root{
+ --font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ --font-anthropic-serif:Georgia,"Times New Roman",serif;
+ --color-fg:#1f2328;--color-fg-muted:#656d76;--color-bg:#f6f7f9;--color-panel:#fff;--color-border-line:#d8dee4;
+ --color-ok:#2f9e6b;--cds-chart-grid:#e6e9ee;--cds-chart-reference:#8a929c;--cds-text-secondary:#4a5059;
+ --cds-surface-popover:#fff;--cds-border:#d0d7de;--cds-shadow-popover:0 4px 12px rgba(0,0,0,.15);
+ --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:30px;
+ --cds-gap-md:14px;--cds-gap-lg:20px;--cds-pad-lg:18px;--cds-radius:10px;
+}
+@media (prefers-color-scheme:dark){:root{
+ --color-fg:#e6e8eb;--color-fg-muted:#9aa3ad;--color-bg:#14171a;--color-panel:#1d2126;--color-border-line:#30363d;
+ --color-ok:#46c08a;--cds-chart-grid:#2a3036;--cds-chart-reference:#7d8590;--cds-text-secondary:#b4bcc5;
+ --cds-surface-popover:#262b31;--cds-border:#3a424a;
+}}
+html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body)}
+body{padding:24px 16px 48px}
+.dash-select{font:inherit;color:inherit;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:6px 10px}
+#load-error{display:none;max-width:1000px;margin:0 auto 16px;padding:12px 16px;border:1px solid var(--color-border-line);border-radius:8px}
+
+.sp{max-width:1000px;margin:0 auto;font-family:var(--font-anthropic-sans);color:var(--color-fg)}
+.sp h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0 0 4px}
+.sp .lede{color:var(--color-fg-muted);margin:0 0 var(--cds-gap-lg)}
+.sp .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--cds-gap-md);margin-bottom:var(--cds-gap-md)}
+.sp .card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.sp .stack>.card{margin-top:var(--cds-gap-md)}
+.sp .lab{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.sp .big{font-family:var(--font-anthropic-serif);font-size:28px;font-variant-numeric:tabular-nums;margin-top:4px}
+.sp .sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-top:2px}
+.sp .bar{height:10px;background:var(--color-border-line);border-radius:6px;overflow:hidden;margin:10px 0 6px}
+.sp .bar>div{height:100%;background:var(--color-ok);width:0}
+.sp h2{font-size:var(--cds-font-size-heading);font-weight:500;margin:0 0 2px}
+.sp .chart{position:relative;min-height:240px;margin-top:8px}
+.sp .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--cds-gap-md);margin-top:var(--cds-gap-md)}
+.sp .tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);color:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
+.sp .key{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);display:flex;gap:12px;flex-wrap:wrap}
+.sp .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.sp details{margin-top:var(--cds-gap-lg);color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.sp svg text{fill:var(--cds-text-secondary);font-size:11px}
+.sp .tw{overflow-x:auto;margin-top:8px}
+.sp table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:var(--cds-font-size-body)}
+.sp th{font-weight:500;text-align:right;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
+.sp td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
+.sp th:first-child,.sp td:first-child{text-align:left}
+.sp .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div id="load-error"></div>
+<div class="sp">
+<h1>Solar payback</h1>
+<p class="lede"><span data-draw="headline">—</span></p>
+<div class="tiles">
+ <div class="card" id="t-saved"><div class="lab">Saved on bills so far</div><div class="big" data-draw="saved">—</div><div class="sub">since Dec 2022</div></div>
+ <div class="card" id="t-left"><div class="lab">Left to pay back</div><div class="big" data-draw="left">—</div><div class="sub">after 30% credit and grant</div></div>
+ <div class="card" id="t-date"><div class="lab">Projected break-even</div><div class="big" data-draw="date">—</div><div class="sub">at the last 12 months' pace</div></div>
+ <div class="card" id="t-gen"><div class="lab">Energy generated</div><div class="big" data-draw="gen">—</div><div class="sub">kWh, all months</div></div>
+</div>
+<div class="stack">
+<div class="card" id="progress">
+ <h2>Paid back <span data-draw="pct">—</span></h2>
+ <div class="bar"><div data-draw="barfill"></div></div>
+ <div class="sub" data-draw="barnote"></div>
+</div>
+<div class="card" id="c-curve">
+ <h2>Cumulative savings vs. what you paid</h2>
+ <div class="key"><span><i data-k="0"></i>Saved to date</span><span><i data-k="1"></i>Last 12 months' pace</span><span><i data-k="2"></i>All-time average pace</span><span><i data-k="r"></i>Net cost</span></div>
+ <div class="chart" style="min-height:280px" data-draw="curve" role="img" aria-label="Cumulative savings against net cost, with two payback projections">—</div>
+</div>
+<div class="card" id="c-scen">
+ <h2>When does it break even?</h2>
+ <p class="sub">The same remaining balance, divided by two different yearly savings paces.</p>
+ <div class="tw"><table><thead><tr><th>Scenario</th><th>Savings per year</th><th>Years left</th><th>Break-even</th></tr></thead><tbody data-draw="scenrows"></tbody></table></div>
+</div>
+</div>
+<div class="grid2">
+ <div class="card" id="c-energy">
+  <h2>Generated vs. consumed</h2>
+  <div class="key"><span><i data-k="0"></i>Generated</span><span><i data-k="1"></i>Consumed</span></div>
+  <div class="chart" data-draw="energy" role="img" aria-label="Monthly kWh generated and consumed">—</div>
+ </div>
+ <div class="card" id="c-bill">
+  <h2>Monthly bill</h2>
+  <div class="key"><span><i data-k="1"></i>Owed</span><span><i data-k="ok"></i>Credit (negative bill)</span></div>
+  <div class="chart" data-draw="bill" role="img" aria-label="Monthly bill total, negative means credit">—</div>
+ </div>
+</div>
+<div class="stack">
+<div class="card" id="c-yoy">
+ <div class="head"><div><h2>Year over year</h2><p class="sub">Each line is one year, by calendar month.</p></div>
+  <select class="dash-select" id="yoy-metric" aria-label="Metric"><option value="saved">Dollars saved</option><option value="generated_kwh">kWh generated</option><option value="total_cost">Bill total</option></select></div>
+ <div class="key" data-draw="yoykey"></div>
+ <div class="chart" data-draw="yoy" role="img" aria-label="Chosen metric by month, one line per year">—</div>
+</div>
+<div class="card" id="c-year">
+ <h2>Year by year</h2>
+ <p class="sub" data-draw="yearnote"></p>
+ <div class="tw"><table><thead><tr><th>Year</th><th>Months</th><th>kWh generated</th><th>kWh used</th><th>Bills paid</th><th>Saved</th><th>Saved per kWh</th><th>Avg retail rate</th></tr></thead><tbody data-draw="yearrows"></tbody></table></div>
+</div>
+<div class="card" id="c-rates">
+ <h2>Rates: what you pay vs. what you're credited</h2>
+ <p class="sub">Retail rate is the price of power you buy; overgeneration rate is the credit for surplus you send back. The gap is why a kWh used directly is worth more than a kWh exported.</p>
+ <div class="key"><span><i data-k="0"></i>Retail rate</span><span><i data-k="1"></i>Overgeneration rate</span></div>
+ <div class="chart" data-draw="rates" role="img" aria-label="Retail and overgeneration rate per kWh over time">—</div>
+</div>
+</div>
+<details><summary>How the projections work</summary><p>Net cost is the system cost minus the 30% tax credit and the Focus on Energy grant. Each scenario adds a steady yearly pace to the running total until it reaches net cost. "Last 12 months" and "all-time average" both come from your bills.</p></details>
+</div>
+
+<script>
+
+const COLORS=['#3b6fd6','#e07b39','#2a9d8f','#8e6bbf','#c2477a','#8a7a2e'];
+const store={},calcs=[],draws={};
+const dash={colors:COLORS,
+ data:id=>({status:store[id]?'ok':'loading',data:store[id]||[]}),
+ calc:(id,o)=>{calcs.push([id,o])},
+ draw:(name,fn)=>{if(fn)draws[name]=fn;document.querySelectorAll('[data-draw="'+name+'"]').forEach(el=>{try{draws[name](el)}catch(e){console.error(name,e)}})}};
+
+const parse=d3.utcParse('%Y-%m'),fmtM=d3.utcFormat('%b %Y'),fmtMo=d3.utcFormat('%Y-%m');
+const usd=d3.format('$,.0f'),usd2=d3.format('$,.2f'),num=d3.format(',');
+const col=i=>dash.colors[i%dash.colors.length];
+const MUTED='var(--color-fg-muted)';
+function pj(project){return Object.fromEntries(project.map(r=>[r.item,+r.amount]))}
+function scenarios(solar,project){
+ const p=pj(project),net=p.system_cost-p.tax_credit-p.grant,saved=d3.sum(solar,r=>+r.saved);
+ const left=Math.max(0,net-saved),last=parse(solar[solar.length-1].month);
+ const p12=d3.sum(solar.slice(-12),r=>+r.saved),pAll=saved/solar.length*12;
+ const mk=(name,pace)=>{const years=left/pace;return{name,pace,years,date:fmtM(new Date(last.getTime()+years*365.25*864e5))}};
+ return{net,saved,left,last,p12,pAll,rows:[mk('Last 12 months pace',p12),mk('All-time average pace',pAll)]};
+}
+dash.calc('scen',{title:'Break-even scenarios',description:'Years left at three savings paces',inputs:['solar','project'],fn:(solar,project)=>scenarios(solar,project).rows});
+dash.calc('kpi',{title:'Payback summary',description:'Totals and break-even projection',inputs:['solar','project'],
+ fn:(solar,project)=>{const s=scenarios(solar,project);return[{net:s.net,saved:s.saved,left:s.left,gen:d3.sum(solar,r=>+r.generated_kwh),pct:s.saved/s.net,date:s.rows[0].date,months:solar.length,last:fmtM(s.last)}]}});
+dash.calc('curve',{title:'Cumulative savings',description:'Running total plus three projections',inputs:['solar','project'],
+ fn:(solar,project)=>{
+  const s=scenarios(solar,project),paces=[s.p12,s.pAll];let c=0;
+  const rows=solar.map(r=>{c+=+r.saved;return{month:r.month,actual:c,p12:null,pall:null,net:s.net}});
+  const L=rows[rows.length-1];L.p12=L.pall=c;let d=parse(L.month);
+  for(let n=1;n<=120;n++){d=d3.utcMonth.offset(d,1);
+   const v=paces.map(p=>c+n*p/12),prev=paces.map(p=>c+(n-1)*p/12);
+   if(prev.every(x=>x>=s.net))break;
+   rows.push({month:fmtMo(d),actual:null,p12:prev[0]>=s.net?null:Math.min(s.net,v[0]),pall:prev[1]>=s.net?null:Math.min(s.net,v[1]),net:s.net});}
+  return rows;}});
+dash.calc('yearly',{title:'Yearly totals',description:'Totals and averages per calendar year',inputs:['solar'],
+ fn:solar=>{const g=d3.group(solar,r=>r.month.slice(0,4));
+  return[...g].map(([y,rs])=>{const gen=d3.sum(rs,r=>+r.generated_kwh),sv=d3.sum(rs,r=>+r.saved),rr=rs.filter(r=>r.retail_rate!==''&&r.retail_rate!=null);
+   return{year:y,months:rs.length,generated:gen,consumed:d3.sum(rs,r=>+r.consumed_kwh),bills:d3.sum(rs,r=>+r.total_cost),saved:sv,perkwh:sv/gen,retail:rr.length?d3.mean(rr,r=>+r.retail_rate):null}});}});
+const ok=s=>s.status==='ok'&&s.data&&s.data.length;
+document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
+const K=()=>dash.data('kpi');
+dash.draw('saved',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved):'—'});
+dash.draw('left',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].left):'—'});
+dash.draw('date',el=>{const s=K();el.textContent=ok(s)?s.data[0].date:'—'});
+dash.draw('gen',el=>{const s=K();el.textContent=ok(s)?num(s.data[0].gen):'—'});
+dash.draw('pct',el=>{const s=K();el.textContent=ok(s)?d3.format('.0%')(s.data[0].pct):'—'});
+dash.draw('barfill',el=>{const s=K();el.style.width=ok(s)?Math.min(100,s.data[0].pct*100)+'%':'0'});
+dash.draw('barnote',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved)+' of '+usd(s.data[0].net)+' net cost':''});
+dash.draw('headline',el=>{const s=K();if(!ok(s)){el.textContent='—';return}const k=s.data[0];
+ el.textContent='Through '+k.last+', solar has saved '+usd(k.saved)+' and is '+d3.format('.0%')(k.pct)+' paid back; at the last 12 months’ pace it breaks even around '+k.date+'.'});
+dash.draw('scenrows',tb=>{const s=dash.data('scen');tb.replaceChildren();if(!ok(s))return;
+ s.data.forEach(r=>{const tr=document.createElement('tr');tr.dataset.key=encodeURIComponent(r.name);
+  [r.name,usd(r.pace)+'/yr',d3.format('.1f')(r.years)+' yrs',r.date].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
+dash.draw('yearrows',tb=>{const s=dash.data('yearly');tb.replaceChildren();if(!ok(s))return;
+ s.data.forEach(r=>{const tr=document.createElement('tr');tr.dataset.key=encodeURIComponent(r.year);
+  [r.year,r.months,num(r.generated),num(r.consumed),usd(r.bills),usd(r.saved),r.perkwh==null?'—':'$'+(+r.perkwh).toFixed(3),r.retail==null?'—':'$'+(+r.retail).toFixed(3)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
+dash.draw('yearnote',el=>{const s=dash.data('yearly');if(!ok(s)){el.textContent='';return}
+ const part=s.data.filter(r=>r.months<12).map(r=>r.year+' ('+r.months+' month'+(r.months===1?'':'s')+')'),full=s.data.filter(r=>r.months===12).map(r=>r.year);
+ el.textContent=(part.length?'Partial years: '+part.join(', ')+'. ':'')+(full.length?'Compare full years ('+full[0]+(full.length>1?'–'+full[full.length-1]:'')+') like for like.':'')});
+function frame(el,h,build){
+ const w=el.clientWidth||320;el.replaceChildren();
+ const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('role','img').attr('aria-label',el.getAttribute('aria-label')||'');
+ const tip=d3.select(el).append('div').attr('class','tip').node();
+ build(svg,w,h,(ev,t)=>{const r=el.getBoundingClientRect();tip.style.display='block';tip.textContent=t;
+  tip.style.left=Math.min(Math.max(ev.clientX-r.left+10,0),w-tip.offsetWidth)+'px';tip.style.top=Math.max(0,ev.clientY-r.top-28)+'px'},()=>{tip.style.display='none'});}
+const M={t:10,r:12,b:24,l:48};
+function axes(svg,x,y,w,h,xf,yf,xt){
+ const y0=y(0);svg.append('g').attr('transform',`translate(0,${y0>M.t&&y0<h-M.b?y0:h-M.b})`).call(d3.axisBottom(x).ticks(xt||Math.max(2,Math.floor(w/90))).tickFormat(xf).tickSizeOuter(0));
+ svg.append('g').attr('transform',`translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(yf).tickSizeOuter(0)).call(g=>g.selectAll('.tick line').clone().attr('x2',w-M.l-M.r).attr('stroke','var(--cds-chart-grid)'));}
+const near=(rows,x,ev)=>{const dx=x.invert(ev.offsetX);return rows[d3.minIndex(rows,q=>Math.abs(q.d-dx))]};
+const hit=(svg,w,h)=>svg.append('rect').attr('x',M.l).attr('y',M.t).attr('width',w-M.l-M.r).attr('height',h-M.t-M.b).attr('fill','transparent');
+dash.draw('curve',el=>{const s=dash.data('curve');if(!ok(s)){el.textContent='—';return}
+ const rows=s.data.map(r=>({d:parse(r.month),a:r.actual==null?null:+r.actual,p12:r.p12==null?null:+r.p12,pall:r.pall==null?null:+r.pall,n:+r.net}));
+ frame(el,280,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),net=rows[0].n;
+  const y=d3.scaleLinear().domain([0,net*1.08]).range([h-M.b,M.t]);
+  svg.append('line').attr('x1',M.l).attr('x2',w-M.r).attr('y1',y(net)).attr('y2',y(net)).style('stroke','var(--cds-chart-reference)').attr('stroke-dasharray','4 3');
+  svg.append('text').attr('x',M.l+4).attr('y',y(net)-4).text('Net cost '+usd(net));
+  axes(svg,x,y,w,h,d3.utcFormat('%Y'),d3.format('$~s'),Math.max(2,Math.floor(w/110)));
+  const L=(f,c,da)=>svg.append('path').datum(rows.filter(r=>r[f]!=null)).attr('fill','none').attr('stroke-width',da?2:2.75).style('stroke',c).attr('stroke-dasharray',da||null).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r[f])));
+  L('pall',col(2),'5 4');L('p12',col(1),'5 4');L('a',col(0));
+  const cur=rows.filter(r=>r.a!=null).pop();
+  svg.append('circle').attr('cx',x(cur.d)).attr('cy',y(cur.a)).attr('r',4).style('fill',col(0));
+  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': '+(r.a!=null?usd(r.a)+' saved':['12-mo '+(r.p12!=null?usd(r.p12):'done'),'avg '+(r.pall!=null?usd(r.pall):'done')].join(' · ')))}).on('mouseleave',hide);})});
+dash.draw('energy',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
+ const rows=s.data.map(r=>({d:parse(r.month),g:+r.generated_kwh,c:+r.consumed_kwh}));
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>Math.max(r.g,r.c))*1.05]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,d3.utcFormat('%b %y'),num);
+  [['g',0],['c',1]].forEach(([f,i])=>svg.append('path').datum(rows).attr('fill','none').attr('stroke-width',2).style('stroke',col(i)).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r[f]))));
+  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': '+r.g+' gen / '+r.c+' used kWh')}).on('mouseleave',hide);})});
+dash.draw('bill',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
+ const rows=s.data.map(r=>({d:parse(r.month),v:+r.total_cost}));
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),[a,b]=d3.extent(rows,r=>r.v),y=d3.scaleLinear().domain([Math.min(0,a)*1.1,b*1.05]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,d3.utcFormat('%b %y'),usd);
+  const bw=Math.max(2,(w-M.l-M.r)/rows.length-2);
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(Math.max(0,r.v))).attr('height',r=>Math.abs(y(r.v)-y(0))).style('fill',r=>r.v<0?'var(--color-ok)':col(1))
+   .on('mousemove',(ev,r)=>show(ev,fmtM(r.d)+': '+(r.v<0?'credit ':'')+usd2(Math.abs(r.v)))).on('mouseleave',hide);})});
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+window.yoyMetric='saved';
+const sel=document.getElementById('yoy-metric');if(sel)sel.addEventListener('change',()=>{window.yoyMetric=sel.value;dash.draw('yoy')});
+dash.draw('yoykey',el=>{const s=dash.data('solar');el.replaceChildren();if(!ok(s))return;
+ [...new Set(s.data.map(r=>r.month.slice(0,4)))].filter(y=>y!=='2022').forEach((y,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.style.background=col(i);sp.append(ic,y);el.appendChild(sp)})});
+dash.draw('yoy',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
+ const f=window.yoyMetric,rows=s.data.filter(r=>!r.month.startsWith('2022')&&r[f]!==''&&r[f]!=null).map(r=>({y:r.month.slice(0,4),m:+r.month.slice(5),v:+r[f]}));
+ const years=[...new Set(rows.map(r=>r.y))],fm=f==='generated_kwh'?num:usd;
+ frame(el,260,(svg,w,h,show,hide)=>{
+  const x=d3.scaleLinear().domain([1,12]).range([M.l+6,w-M.r-6]),[a,b]=d3.extent(rows,r=>r.v),y=d3.scaleLinear().domain([Math.min(0,a),b*1.05]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,m=>MON[m-1],f==='generated_kwh'?num:d3.format('$~s'),12);
+  years.forEach((yr,i)=>{const pts=rows.filter(r=>r.y===yr);
+   svg.append('path').datum(pts).attr('fill','none').attr('stroke-width',yr===years[years.length-1]?3:2).style('stroke',col(i)).attr('d',d3.line().x(r=>x(r.m)).y(r=>y(r.v)));
+   svg.selectAll('c'+yr).data(pts).join('circle').attr('cx',r=>x(r.m)).attr('cy',r=>y(r.v)).attr('r',3).style('fill',col(i)).on('mousemove',(ev,r)=>show(ev,MON[r.m-1]+' '+r.y+': '+fm(r.v))).on('mouseleave',hide);});})});
+dash.draw('rates',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
+ const rows=s.data.filter(r=>r.retail_rate!==''&&r.retail_rate!=null).map(r=>({d:parse(r.month),a:+r.retail_rate,b:+r.overgen_rate}));
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.a)*1.1]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,d3.utcFormat('%b %y'),d3.format('$.2f'));
+  [['a',0],['b',1]].forEach(([f,i])=>svg.append('path').datum(rows).attr('fill','none').attr('stroke-width',2.5).style('stroke',col(i)).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r[f]))));
+  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': pay $'+r.a.toFixed(3)+' / credited $'+r.b.toFixed(3)+' per kWh')}).on('mouseleave',hide);})});
+
+const redrawAll=()=>Object.keys(draws).forEach(n=>dash.draw(n));
+Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv')]).then(([solar,project])=>{
+ store.solar=solar;store.project=project;
+ calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>store[i]))});
+ redrawAll();
+ let w=document.querySelector('.sp').clientWidth,raf=0;
+ new ResizeObserver(()=>{const nw=document.querySelector('.sp').clientWidth;if(nw===w)return;w=nw;cancelAnimationFrame(raf);raf=requestAnimationFrame(redrawAll)}).observe(document.body);
+}).catch(e=>{console.error(e);const el=document.getElementById('load-error');el.style.display='block';el.textContent='Could not load the data files (data/solar.csv, data/project.csv). If you opened this file directly, serve the folder instead, for example: python3 -m http.server'});
+</script>
+</body>
+</html>
