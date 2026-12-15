@@ -55,6 +55,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html _site/
+          cp -r vendor _site/vendor
           cp -r data _site/data
           printf '{"refreshed":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > _site/data/meta.json
 
