@@ -55,6 +55,7 @@ body{padding:24px 16px 48px}
 .sp .fresh.stale{color:#c2477a}
 .sp .ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .sp .ctl input{width:5.5em}
+.sp .wxsnow{fill:#5aa7d9}
 </style>
 </head>
 <body>
@@ -108,10 +109,25 @@ body{padding:24px 16px 48px}
   <div class="chart" data-draw="bill" role="img" aria-label="Monthly bill total, negative means credit">—</div>
  </div>
 </div>
+<div class="card" id="c-wx" style="margin-top:var(--cds-gap-md);display:none">
+ <h2>Weather: is it the sun or the system?</h2>
+ <p class="sub" data-draw="wxnote"></p>
+ <div class="grid2" style="margin-top:0">
+  <div>
+   <div class="key" style="margin-top:10px"><span><i data-k="sun"></i>Sunlight per bill, kWh/m²</span></div>
+   <div class="chart" data-draw="sun" role="img" aria-label="Sunlight reaching the ground during each billing period">—</div>
+  </div>
+  <div>
+   <div class="key" style="margin-top:10px"><span><i data-k="0"></i>kWh generated per kWh/m² of sunlight</span><span><i data-k="snow"></i>2+ in of snow</span><span><i data-k="r"></i>Expanded</span></div>
+   <div class="chart" data-draw="persun" role="img" aria-label="Generation per unit of sunlight, by bill">—</div>
+  </div>
+ </div>
+ <p class="sub">A month with little sun but normal output per unit of sun was just weather. A drop in output per unit of sun with no snow is worth checking (shading, dirty panels, an inverter fault). Weather: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a>, averaged over a ~10 km area, and lined up with each bill by splitting it between its month and the month before.</p>
+</div>
 <div class="stack">
 <div class="card" id="c-yoy">
  <div class="head"><div><h2>Year over year</h2><p class="sub">Each line is one year, by calendar month.</p></div>
-  <select class="dash-select" id="yoy-metric" aria-label="Metric"><option value="saved">Dollars saved</option><option value="generated_kwh">kWh generated</option><option value="total_cost">Bill total</option></select></div>
+  <select class="dash-select" id="yoy-metric" aria-label="Metric"><option value="saved">Dollars saved</option><option value="generated_kwh">kWh generated</option><option value="total_cost">Bill total</option><option value="sun" data-wx hidden>Sunlight (kWh/m²)</option></select></div>
  <div class="key" data-draw="yoykey"></div>
  <div class="chart" data-draw="yoy" role="img" aria-label="Chosen metric by month, one line per year">—</div>
 </div>
@@ -146,9 +162,22 @@ const dash={colors:COLORS,
 const parse=d3.utcParse('%Y-%m'),fmtM=d3.utcFormat('%b %Y'),fmtMo=d3.utcFormat('%Y-%m');
 const usd=d3.format('$,.0f'),usd2=d3.format('$,.2f'),num=d3.format(','),pctf=d3.format('.1%');
 const col=i=>dash.colors[i%dash.colors.length];
-const MUTED='var(--color-fg-muted)';
+const MUTED='var(--color-fg-muted)',SUN='#d9a21b',SNOW='#5aa7d9';
 const A={g:null}; // assumed yearly rate increase, set from the data at load, editable on the page
 
+// Attach sunlight, snow and temperature to each bill. A bill dated in month M mostly covers the
+// weeks before its meter read, so it gets half the daily average of M-1 and half of M, times its days.
+function addWeather(solar,wx){
+ if(!wx||!wx.length)return false;
+ const W=new Map(wx.map(r=>[r.month,r])),pd=(r,f)=>+r[f]/+r.days;
+ solar.forEach(r=>{const a=W.get(fmtMo(d3.utcMonth.offset(parse(r.month),-1))),b=W.get(r.month),days=+r.days||30;
+  if(!a||!b||!+a.days||!+b.days){r.sun='';return}
+  r.sun=(pd(a,'sun_kwh_m2')+pd(b,'sun_kwh_m2'))/2*days;
+  r.snow=(pd(a,'snow_in')+pd(b,'snow_in'))/2*days;
+  r.temp=(+a.temp_f+ +b.temp_f)/2;
+  r.persun=+r.generated_kwh/r.sun;});
+ return true;
+}
 function pj(project){return Object.fromEntries(project.map(r=>[String(r.item).trim(),String(r.amount).trim()]))}
 // Yearly growth of the average retail rate, first to last full calendar year with rates.
 function observedGrowth(solar){
@@ -190,7 +219,7 @@ dash.calc('yearly',{inputs:['solar'],
   return[...g].map(([y,rs])=>{const gen=d3.sum(rs,r=>+r.generated_kwh),sv=d3.sum(rs,r=>+r.saved),rr=rs.filter(r=>r.retail_rate!==''&&r.retail_rate!=null);
    return{year:y,months:rs.length,generated:gen,consumed:d3.sum(rs,r=>+r.consumed_kwh),bills:d3.sum(rs,r=>+r.total_cost),saved:sv,perkwh:sv/gen,retail:rr.length?d3.mean(rr,r=>+r.retail_rate):null}});}});
 const ok=s=>s.status==='ok'&&s.data&&s.data.length;
-document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
+document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='sun'?SUN:k==='snow'?SNOW:k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
 const K=()=>dash.data('kpi');
 dash.draw('saved',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved):'—'});
 dash.draw('left',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].left):'—'});
@@ -224,6 +253,31 @@ dash.draw('yearnote',el=>{const s=dash.data('yearly'),k=K();if(!ok(s)){el.textCo
 dash.draw('yearrows',tb=>{const s=dash.data('yearly');tb.replaceChildren();if(!ok(s))return;
  s.data.forEach(r=>{const tr=document.createElement('tr');tr.dataset.key=encodeURIComponent(r.year);
   [r.year,r.months,num(r.generated),num(r.consumed),usd(r.bills),usd(r.saved),r.perkwh==null?'—':'$'+(+r.perkwh).toFixed(3),r.retail==null?'—':'$'+(+r.retail).toFixed(3)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
+dash.draw('wxnote',el=>{const s=dash.data('solar'),k=K();if(!ok(s)||!store.wx){el.textContent='';return}
+ const W=store.wxRaw,yrs=d3.rollups(W,v=>({n:d3.sum(v,r=>+r.days),sun:d3.sum(v,r=>+r.sun_kwh_m2)}),r=>r.month.slice(0,4)).filter(([,v])=>v.n>=365);
+ const rows=s.data.filter(r=>r.sun!==''&&r.sun!=null),last12=rows.slice(-12),sun12=d3.sum(last12,r=>r.sun),avg=d3.mean(yrs,([,v])=>v.sun);
+ const ex=ok(k)?k.data[0].expanded:null,pre=rows.filter(r=>ex&&parse(r.month)<ex),post=rows.filter(r=>ex&&parse(r.month)>d3.utcMonth.offset(ex,1));
+ const mPre=d3.median(pre,r=>r.persun),mPost=d3.median(post,r=>r.persun),diff=sun12/avg-1;
+ el.textContent='The last 12 bills had '+d3.format('.0%')(Math.abs(diff))+(diff<0?' less':' more')+' sunlight than an average year ('+yrs[0][0]+'–'+yrs[yrs.length-1][0]+'). '+
+  (mPre&&mPost?'Since the expansion, each kWh/m² of sunlight makes '+d3.format('.1f')(mPost)+' kWh, against '+d3.format('.1f')(mPre)+' before ('+d3.format('.1f')(mPost/mPre)+'×). ':'')+
+  'Winter output per unit of sun falls with snow on the panels and the low sun angle.'});
+dash.draw('sun',el=>{const s=dash.data('solar');if(!ok(s)||!store.wx){el.textContent='—';return}
+ const rows=s.data.filter(r=>r.sun!==''&&r.sun!=null).map(r=>({d:parse(r.month),v:r.sun,snow:r.snow,t:r.temp}));
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.v)*1.05]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,d3.utcFormat('%b %y'),num);
+  const bw=Math.max(2,(w-M.l-M.r)/rows.length-2);
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(r.v)).attr('height',r=>y(0)-y(r.v)).style('fill',SUN)
+   .on('mousemove',(ev,r)=>show(ev,fmtM(r.d)+' bill: '+num(Math.round(r.v))+' kWh/m² · '+d3.format('.1f')(r.snow)+' in snow · '+Math.round(r.t)+'°F')).on('mouseleave',hide);})});
+dash.draw('persun',el=>{const s=dash.data('solar'),k=K();if(!ok(s)||!store.wx){el.textContent='—';return}
+ const rows=s.data.filter(r=>r.sun!==''&&r.sun!=null).map(r=>({d:parse(r.month),v:r.persun,g:+r.generated_kwh,snow:r.snow}));
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.v)*1.1]).range([h-M.b,M.t]);
+  marker(svg,x,h,ok(k)?k.data[0].expanded:null,'');
+  axes(svg,x,y,w,h,d3.utcFormat('%b %y'),d3.format('.0f'));
+  svg.append('path').datum(rows).attr('fill','none').attr('stroke-width',2).style('stroke',col(0)).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r.v)));
+  svg.selectAll('circle.p').data(rows).join('circle').attr('class','p').attr('cx',r=>x(r.d)).attr('cy',r=>y(r.v)).attr('r',r=>r.snow>=2?4.5:2.5).style('fill',r=>r.snow>=2?SNOW:col(0))
+   .on('mousemove',(ev,r)=>show(ev,fmtM(r.d)+': '+d3.format('.1f')(r.v)+' kWh per kWh/m² · '+num(r.g)+' kWh · '+d3.format('.1f')(r.snow)+' in snow')).on('mouseleave',hide);})});
 function frame(el,h,build){
  const w=el.clientWidth||320;el.replaceChildren();
  const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('role','img').attr('aria-label',el.getAttribute('aria-label')||'');
@@ -277,10 +331,10 @@ dash.draw('yoykey',el=>{const s=dash.data('solar');el.replaceChildren();if(!ok(s
  [...new Set(s.data.map(r=>r.month.slice(0,4)))].filter(y=>y!=='2022').forEach((y,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.style.background=col(i);sp.append(ic,y);el.appendChild(sp)})});
 dash.draw('yoy',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
  const f=window.yoyMetric,rows=s.data.filter(r=>!r.month.startsWith('2022')&&r[f]!==''&&r[f]!=null).map(r=>({y:r.month.slice(0,4),m:+r.month.slice(5),v:+r[f]}));
- const years=[...new Set(rows.map(r=>r.y))],fm=f==='generated_kwh'?num:usd;
+ const kwh=f==='generated_kwh'||f==='sun',years=[...new Set(rows.map(r=>r.y))],fm=f==='sun'?(v=>num(Math.round(v))+' kWh/m²'):kwh?num:usd;
  frame(el,260,(svg,w,h,show,hide)=>{
   const x=d3.scaleLinear().domain([1,12]).range([M.l+6,w-M.r-6]),[a,b]=d3.extent(rows,r=>r.v),y=d3.scaleLinear().domain([Math.min(0,a),b*1.05]).range([h-M.b,M.t]);
-  axes(svg,x,y,w,h,m=>MON[m-1],f==='generated_kwh'?num:d3.format('$~s'),12);
+  axes(svg,x,y,w,h,m=>MON[m-1],kwh?num:d3.format('$~s'),12);
   years.forEach((yr,i)=>{const pts=rows.filter(r=>r.y===yr);
    svg.append('path').datum(pts).attr('fill','none').attr('stroke-width',yr===years[years.length-1]?3:2).style('stroke',col(i)).attr('d',d3.line().x(r=>x(r.m)).y(r=>y(r.v)));
    svg.selectAll('c'+yr).data(pts).join('circle').attr('cx',r=>x(r.m)).attr('cy',r=>y(r.v)).attr('r',3).style('fill',col(i)).on('mousemove',(ev,r)=>show(ev,MON[r.m-1]+' '+r.y+': '+fm(r.v))).on('mouseleave',hide);});})});
@@ -296,8 +350,11 @@ const redrawAll=()=>Object.keys(draws).forEach(n=>dash.draw(n));
 const recompute=()=>calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>store[i]))});
 // meta.json is written by the deploy workflow; it is missing in a local preview, which is fine.
 const meta=fetch('data/meta.json').then(r=>r.ok?r.json():null).catch(()=>null);
-Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta]).then(([solar,project,m])=>{
- store.solar=solar;store.project=project;store.meta=m;
+const wx=d3.csv('data/weather.csv').catch(()=>null);   // optional
+Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta,wx]).then(([solar,project,m,wxRows])=>{
+ store.solar=solar;store.project=project;store.meta=m;store.wxRaw=wxRows;
+ store.wx=addWeather(solar,wxRows);
+ if(store.wx){document.getElementById('c-wx').style.display='';document.querySelectorAll('[data-wx]').forEach(o=>o.hidden=false)}
  store.observed=observedGrowth(solar);
  A.g=store.observed?Math.round(store.observed.g*1000)/1000:0.03;   // nearest 0.1%
  const gi=document.getElementById('rate-g');gi.value=(A.g*100).toFixed(1);

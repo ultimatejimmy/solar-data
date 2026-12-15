@@ -18,6 +18,9 @@ concurrency:
 
 env:
   SHEET_ID: 1u81STOI9cA2YFp9jGpq5Hucdvmhka1r3JTzYK9aR1cg
+  # Weather location, rounded to ~10 km on purpose (this repo is public).
+  WEATHER_LAT: "43.3"
+  WEATHER_LON: "-88.0"
 
 jobs:
   build:
@@ -31,13 +34,20 @@ jobs:
           python3 scripts/update_data.py raw.csv data/solar.csv
           rm raw.csv
 
+      - name: Update data/weather.csv
+        # Weather is a nice-to-have: if Open-Meteo is down or rate-limited,
+        # keep last week's file and deploy anyway.
+        continue-on-error: true
+        run: |
+          python3 scripts/update_weather.py weather.tmp && mv weather.tmp data/weather.csv
+
       - name: Commit data if it changed
         run: |
-          if ! git diff --quiet -- data/solar.csv; then
+          if [ -n "$(git status --porcelain -- data/solar.csv data/weather.csv)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/solar.csv
-            git commit -m "Refresh solar data"
+            git add data/solar.csv data/weather.csv
+            git commit -m "Refresh solar and weather data"
             git push
           fi
 
