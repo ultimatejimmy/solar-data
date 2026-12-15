@@ -2,3 +2,6 @@ item,amount
 system_cost,24093.42
 tax_credit,7228.13
 grant,500.00
+expanded,2025-05
+lifetime_years,25
+degradation,0.005

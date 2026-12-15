@@ -50,6 +50,11 @@ body{padding:24px 16px 48px}
 .sp td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
 .sp th:first-child,.sp td:first-child{text-align:left}
 .sp .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.sp .mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--cds-gap-md);margin-top:12px}
+.sp .fresh{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:-12px 0 var(--cds-gap-lg)}
+.sp .fresh.stale{color:#c2477a}
+.sp .ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.sp .ctl input{width:5.5em}
 </style>
 </head>
 <body>
@@ -57,10 +62,11 @@ body{padding:24px 16px 48px}
 <div class="sp">
 <h1>Solar payback</h1>
 <p class="lede"><span data-draw="headline">—</span></p>
+<p class="fresh" data-draw="fresh"></p>
 <div class="tiles">
  <div class="card" id="t-saved"><div class="lab">Saved on bills so far</div><div class="big" data-draw="saved">—</div><div class="sub">since Dec 2022</div></div>
  <div class="card" id="t-left"><div class="lab">Left to pay back</div><div class="big" data-draw="left">—</div><div class="sub">after 30% credit and grant</div></div>
- <div class="card" id="t-date"><div class="lab">Projected break-even</div><div class="big" data-draw="date">—</div><div class="sub">at the last 12 months' pace</div></div>
+ <div class="card" id="t-date"><div class="lab">Projected break-even</div><div class="big" data-draw="date">—</div><div class="sub" data-draw="datesub">—</div></div>
  <div class="card" id="t-gen"><div class="lab">Energy generated</div><div class="big" data-draw="gen">—</div><div class="sub">kWh, all months</div></div>
 </div>
 <div class="stack">
@@ -71,19 +77,29 @@ body{padding:24px 16px 48px}
 </div>
 <div class="card" id="c-curve">
  <h2>Cumulative savings vs. what you paid</h2>
- <div class="key"><span><i data-k="0"></i>Saved to date</span><span><i data-k="1"></i>Last 12 months' pace</span><span><i data-k="2"></i>All-time average pace</span><span><i data-k="r"></i>Net cost</span></div>
+ <div class="key"><span><i data-k="0"></i>Saved to date</span><span><i data-k="1"></i>Projection, rates flat</span><span><i data-k="2"></i>Projection, rates rising</span><span><i data-k="r"></i>Net cost</span></div>
  <div class="chart" style="min-height:280px" data-draw="curve" role="img" aria-label="Cumulative savings against net cost, with two payback projections">—</div>
 </div>
 <div class="card" id="c-scen">
  <h2>When does it break even?</h2>
- <p class="sub">The same remaining balance, divided by two different yearly savings paces.</p>
- <div class="tw"><table><thead><tr><th>Scenario</th><th>Savings per year</th><th>Years left</th><th>Break-even</th></tr></thead><tbody data-draw="scenrows"></tbody></table></div>
+ <p class="sub">Both scenarios repeat the last 12 months of savings, month by month, so summer and winter fall where they really do. One holds electricity rates where they are; the other lets them keep rising.</p>
+ <div class="ctl"><label for="rate-g">Assumed rate increase</label><input class="dash-select" id="rate-g" type="number" step="0.5" min="-5" max="15"><span>% per year.</span><span data-draw="ratenote"></span></div>
+ <div class="tw"><table><thead><tr><th>Scenario</th><th>Savings, next 12 months</th><th>Years left</th><th>Break-even</th></tr></thead><tbody data-draw="scenrows"></tbody></table></div>
+</div>
+<div class="card" id="c-life">
+ <h2>After it pays for itself</h2>
+ <p class="sub" data-draw="lifenote"></p>
+ <div class="mini">
+  <div><div class="lab">Lifetime savings, rates rising</div><div class="big" data-draw="liferise">—</div><div class="sub" data-draw="liferisesub"></div></div>
+  <div><div class="lab">Lifetime savings, rates flat</div><div class="big" data-draw="lifeflat">—</div><div class="sub" data-draw="lifeflatsub"></div></div>
+  <div><div class="lab">Return on net cost</div><div class="big" data-draw="lifemult">—</div><div class="sub">lifetime savings ÷ net cost, rates rising</div></div>
+ </div>
 </div>
 </div>
 <div class="grid2">
  <div class="card" id="c-energy">
   <h2>Generated vs. consumed</h2>
-  <div class="key"><span><i data-k="0"></i>Generated</span><span><i data-k="1"></i>Consumed</span></div>
+  <div class="key"><span><i data-k="0"></i>Generated</span><span><i data-k="1"></i>Consumed</span><span><i data-k="r"></i>System expanded</span></div>
   <div class="chart" data-draw="energy" role="img" aria-label="Monthly kWh generated and consumed">—</div>
  </div>
  <div class="card" id="c-bill">
@@ -111,11 +127,15 @@ body{padding:24px 16px 48px}
  <div class="chart" data-draw="rates" role="img" aria-label="Retail and overgeneration rate per kWh over time">—</div>
 </div>
 </div>
-<details><summary>How the projections work</summary><p>Net cost is the system cost minus the 30% tax credit and the Focus on Energy grant. Each scenario adds a steady yearly pace to the running total until it reaches net cost. "Last 12 months" and "all-time average" both come from your bills.</p></details>
+<details><summary>How the projections work</summary>
+<p>Net cost is the system cost (including the 2025 expansion) minus the 30% tax credit and the Focus on Energy grant.</p>
+<p>Projections repeat the savings of each calendar month from the last 12 bills, which all come after the expansion. Output is assumed to fall by the degradation rate each year. In the rising-rates scenario, each month's savings also grow with the assumed rate increase; this treats all savings as if they track the retail rate, which slightly overstates the value of exported power, since the overgeneration credit has not risen.</p>
+<p>The default rate increase is the yearly growth of your average retail rate between the first and last full calendar years in the data. Lifetime is counted from the first bill. The expansion panels are newer, so the real lifetime value is a little higher. Lifetime, degradation and the expansion month are set in <code>data/project.csv</code>.</p>
+<p>Bills cover billing periods, not exact calendar months, so monthly figures are approximate.</p>
+</details>
 </div>
 
 <script>
-
 const COLORS=['#3b6fd6','#e07b39','#2a9d8f','#8e6bbf','#c2477a','#8a7a2e'];
 const store={},calcs=[],draws={};
 const dash={colors:COLORS,
@@ -124,31 +144,48 @@ const dash={colors:COLORS,
  draw:(name,fn)=>{if(fn)draws[name]=fn;document.querySelectorAll('[data-draw="'+name+'"]').forEach(el=>{try{draws[name](el)}catch(e){console.error(name,e)}})}};
 
 const parse=d3.utcParse('%Y-%m'),fmtM=d3.utcFormat('%b %Y'),fmtMo=d3.utcFormat('%Y-%m');
-const usd=d3.format('$,.0f'),usd2=d3.format('$,.2f'),num=d3.format(',');
+const usd=d3.format('$,.0f'),usd2=d3.format('$,.2f'),num=d3.format(','),pctf=d3.format('.1%');
 const col=i=>dash.colors[i%dash.colors.length];
 const MUTED='var(--color-fg-muted)';
-function pj(project){return Object.fromEntries(project.map(r=>[r.item,+r.amount]))}
-function scenarios(solar,project){
- const p=pj(project),net=p.system_cost-p.tax_credit-p.grant,saved=d3.sum(solar,r=>+r.saved);
- const left=Math.max(0,net-saved),last=parse(solar[solar.length-1].month);
- const p12=d3.sum(solar.slice(-12),r=>+r.saved),pAll=saved/solar.length*12;
- const mk=(name,pace)=>{const years=left/pace;return{name,pace,years,date:fmtM(new Date(last.getTime()+years*365.25*864e5))}};
- return{net,saved,left,last,p12,pAll,rows:[mk('Last 12 months pace',p12),mk('All-time average pace',pAll)]};
+const A={g:null}; // assumed yearly rate increase, set from the data at load, editable on the page
+
+function pj(project){return Object.fromEntries(project.map(r=>[String(r.item).trim(),String(r.amount).trim()]))}
+// Yearly growth of the average retail rate, first to last full calendar year with rates.
+function observedGrowth(solar){
+ const ys=d3.rollups(solar.filter(r=>r.retail_rate!==''&&r.retail_rate!=null),v=>({n:v.length,m:d3.mean(v,r=>+r.retail_rate)}),r=>r.month.slice(0,4)).filter(([,v])=>v.n===12);
+ if(ys.length<2)return null;
+ const [y0,a]=ys[0],[y1,b]=ys[ys.length-1];
+ return{g:Math.pow(b.m/a.m,1/(y1-y0))-1,y0,y1};
 }
-dash.calc('scen',{title:'Break-even scenarios',description:'Years left at three savings paces',inputs:['solar','project'],fn:(solar,project)=>scenarios(solar,project).rows});
-dash.calc('kpi',{title:'Payback summary',description:'Totals and break-even projection',inputs:['solar','project'],
- fn:(solar,project)=>{const s=scenarios(solar,project);return[{net:s.net,saved:s.saved,left:s.left,gen:d3.sum(solar,r=>+r.generated_kwh),pct:s.saved/s.net,date:s.rows[0].date,months:solar.length,last:fmtM(s.last)}]}});
-dash.calc('curve',{title:'Cumulative savings',description:'Running total plus three projections',inputs:['solar','project'],
+function scenarios(solar,project){
+ const p=pj(project),net=+p.system_cost-(+p.tax_credit||0)-(+p.grant||0),saved=d3.sum(solar,r=>+r.saved);
+ const left=Math.max(0,net-saved),last=parse(solar[solar.length-1].month),start=parse(solar[0].month);
+ const life=+p.lifetime_years||25,deg=p.degradation===undefined?0.005:+p.degradation,end=d3.utcMonth.offset(start,life*12);
+ const last12=solar.slice(-12),p12=d3.sum(last12,r=>+r.saved),seas=new Map(last12.map(r=>[+r.month.slice(5),+r.saved]));
+ const run=g=>{const pts=[];let c=saved,be=null,next12=0;
+  for(let n=1;;n++){const d=d3.utcMonth.offset(last,n);if(d>end)break;
+   const base=seas.has(d.getUTCMonth()+1)?seas.get(d.getUTCMonth()+1):p12/12;
+   const s=base*Math.pow(1+g,n/12)*Math.pow(1-deg,n/12);c+=s;if(n<=12)next12+=s;
+   pts.push({d,c});if(!be&&c>=net)be={d,n};}
+  return{pts,be,total:c,next12,years:be?be.n/12:null,date:be?fmtM(be.d):'Not within '+life+' yrs'}};
+ const flat=run(0),rise=run(A.g);
+ return{net,saved,left,last,start,end,life,deg,p12,flat,rise,expanded:p.expanded?parse(p.expanded):null};
+}
+dash.calc('scen',{inputs:['solar','project'],fn:(solar,project)=>{const s=scenarios(solar,project);
+ return[{name:'Rates stay flat',...s.flat},{name:'Rates rise '+d3.format('.1f')(A.g*100)+'%/yr',...s.rise}]}});
+dash.calc('kpi',{inputs:['solar','project'],
+ fn:(solar,project)=>{const s=scenarios(solar,project);return[{...s,gen:d3.sum(solar,r=>+r.generated_kwh),pct:s.saved/s.net,date:s.flat.date,riseDate:s.rise.date,months:solar.length,lastM:fmtM(s.last)}]}});
+dash.calc('curve',{inputs:['solar','project'],
  fn:(solar,project)=>{
-  const s=scenarios(solar,project),paces=[s.p12,s.pAll];let c=0;
-  const rows=solar.map(r=>{c+=+r.saved;return{month:r.month,actual:c,p12:null,pall:null,net:s.net}});
-  const L=rows[rows.length-1];L.p12=L.pall=c;let d=parse(L.month);
-  for(let n=1;n<=120;n++){d=d3.utcMonth.offset(d,1);
-   const v=paces.map(p=>c+n*p/12),prev=paces.map(p=>c+(n-1)*p/12);
-   if(prev.every(x=>x>=s.net))break;
-   rows.push({month:fmtMo(d),actual:null,p12:prev[0]>=s.net?null:Math.min(s.net,v[0]),pall:prev[1]>=s.net?null:Math.min(s.net,v[1]),net:s.net});}
-  return rows;}});
-dash.calc('yearly',{title:'Yearly totals',description:'Totals and averages per calendar year',inputs:['solar'],
+  const s=scenarios(solar,project);let c=0;
+  const rows=solar.map(r=>{c+=+r.saved;return{d:parse(r.month),a:c,f:null,r:null}});
+  const L=rows[rows.length-1];L.f=L.r=c;
+  // Project until both scenarios have reached net cost (or 10 years, whichever is first).
+  const stop=Math.min(120,Math.max(s.flat.be?s.flat.be.n:120,s.rise.be?s.rise.be.n:120));
+  for(let i=0;i<stop&&i<s.flat.pts.length;i++){const pf=s.flat.pts[i],pr=s.rise.pts[i],prevF=i?s.flat.pts[i-1].c:c,prevR=i?s.rise.pts[i-1].c:c;
+   rows.push({d:pf.d,a:null,f:prevF>=s.net?null:Math.min(s.net,pf.c),r:prevR>=s.net?null:Math.min(s.net,pr.c)});}
+  return rows.map(r=>({...r,net:s.net,expanded:s.expanded}));}});
+dash.calc('yearly',{inputs:['solar'],
  fn:solar=>{const g=d3.group(solar,r=>r.month.slice(0,4));
   return[...g].map(([y,rs])=>{const gen=d3.sum(rs,r=>+r.generated_kwh),sv=d3.sum(rs,r=>+r.saved),rr=rs.filter(r=>r.retail_rate!==''&&r.retail_rate!=null);
    return{year:y,months:rs.length,generated:gen,consumed:d3.sum(rs,r=>+r.consumed_kwh),bills:d3.sum(rs,r=>+r.total_cost),saved:sv,perkwh:sv/gen,retail:rr.length?d3.mean(rr,r=>+r.retail_rate):null}});}});
@@ -158,21 +195,35 @@ const K=()=>dash.data('kpi');
 dash.draw('saved',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved):'—'});
 dash.draw('left',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].left):'—'});
 dash.draw('date',el=>{const s=K();el.textContent=ok(s)?s.data[0].date:'—'});
+dash.draw('datesub',el=>{const s=K();el.textContent=ok(s)?'rates flat; '+s.data[0].riseDate+' if they keep rising':''});
 dash.draw('gen',el=>{const s=K();el.textContent=ok(s)?num(s.data[0].gen):'—'});
 dash.draw('pct',el=>{const s=K();el.textContent=ok(s)?d3.format('.0%')(s.data[0].pct):'—'});
 dash.draw('barfill',el=>{const s=K();el.style.width=ok(s)?Math.min(100,s.data[0].pct*100)+'%':'0'});
 dash.draw('barnote',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved)+' of '+usd(s.data[0].net)+' net cost':''});
 dash.draw('headline',el=>{const s=K();if(!ok(s)){el.textContent='—';return}const k=s.data[0];
- el.textContent='Through '+k.last+', solar has saved '+usd(k.saved)+' and is '+d3.format('.0%')(k.pct)+' paid back; at the last 12 months’ pace it breaks even around '+k.date+'.'});
+ el.textContent='Through '+k.lastM+', solar has saved '+usd(k.saved)+' and is '+d3.format('.0%')(k.pct)+' paid back. It breaks even around '+k.date+' if rates stay flat, or '+k.riseDate+' if they keep rising.'});
+dash.draw('fresh',el=>{const s=K();if(!ok(s)){el.textContent='';return}const k=s.data[0];
+ const behind=d3.utcMonth.count(k.last,d3.utcMonth.floor(new Date()));
+ const checked=store.meta&&store.meta.refreshed?' · data checked '+d3.utcFormat('%b %-d, %Y')(new Date(store.meta.refreshed)):'';
+ el.textContent='Latest bill: '+k.lastM+checked+(behind>=2?' · the latest bill is '+behind+' months old; has the sheet been updated?':'');
+ el.classList.toggle('stale',behind>=2)});
+dash.draw('ratenote',el=>{const o=store.observed;el.textContent=o?'Your retail rate rose '+d3.format('.1f')(o.g*100)+'%/yr from '+o.y0+' to '+o.y1+'.':''});
 dash.draw('scenrows',tb=>{const s=dash.data('scen');tb.replaceChildren();if(!ok(s))return;
  s.data.forEach(r=>{const tr=document.createElement('tr');tr.dataset.key=encodeURIComponent(r.name);
-  [r.name,usd(r.pace)+'/yr',d3.format('.1f')(r.years)+' yrs',r.date].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
+  [r.name,usd(r.next12),r.years==null?'—':d3.format('.1f')(r.years)+' yrs',r.date].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
+dash.draw('lifenote',el=>{const s=K();if(!ok(s)){el.textContent='';return}const k=s.data[0];
+ el.textContent='Projected savings over a '+k.life+'-year life ('+d3.utcFormat('%Y')(k.start)+'–'+d3.utcFormat('%Y')(k.end)+'), with output falling '+d3.format('.1%')(k.deg)+' a year. Saved so far counts toward the total.'});
+dash.draw('liferise',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].rise.total):'—'});
+dash.draw('liferisesub',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].rise.total-s.data[0].net)+' more than net cost':''});
+dash.draw('lifeflat',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].flat.total):'—'});
+dash.draw('lifeflatsub',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].flat.total-s.data[0].net)+' more than net cost':''});
+dash.draw('lifemult',el=>{const s=K();el.textContent=ok(s)?d3.format('.1f')(s.data[0].rise.total/s.data[0].net)+'×':'—'});
+dash.draw('yearnote',el=>{const s=dash.data('yearly'),k=K();if(!ok(s)){el.textContent='';return}
+ const part=s.data.filter(r=>r.months<12).map(r=>r.year+' ('+r.months+' month'+(r.months===1?'':'s')+')'),full=s.data.filter(r=>r.months===12).map(r=>r.year);
+ el.textContent=(part.length?'Partial years: '+part.join(', ')+'. ':'')+(full.length?'Compare full years ('+full[0]+(full.length>1?'–'+full[full.length-1]:'')+') like for like. ':'')+(k&&ok(k)&&k.data[0].expanded?'The system was expanded in '+fmtM(k.data[0].expanded)+', so '+k.data[0].expanded.getUTCFullYear()+' mixes the old and new sizes.':'')});
 dash.draw('yearrows',tb=>{const s=dash.data('yearly');tb.replaceChildren();if(!ok(s))return;
  s.data.forEach(r=>{const tr=document.createElement('tr');tr.dataset.key=encodeURIComponent(r.year);
   [r.year,r.months,num(r.generated),num(r.consumed),usd(r.bills),usd(r.saved),r.perkwh==null?'—':'$'+(+r.perkwh).toFixed(3),r.retail==null?'—':'$'+(+r.retail).toFixed(3)].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.appendChild(td)});tb.appendChild(tr)})});
-dash.draw('yearnote',el=>{const s=dash.data('yearly');if(!ok(s)){el.textContent='';return}
- const part=s.data.filter(r=>r.months<12).map(r=>r.year+' ('+r.months+' month'+(r.months===1?'':'s')+')'),full=s.data.filter(r=>r.months===12).map(r=>r.year);
- el.textContent=(part.length?'Partial years: '+part.join(', ')+'. ':'')+(full.length?'Compare full years ('+full[0]+(full.length>1?'–'+full[full.length-1]:'')+') like for like.':'')});
 function frame(el,h,build){
  const w=el.clientWidth||320;el.replaceChildren();
  const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('role','img').attr('aria-label',el.getAttribute('aria-label')||'');
@@ -183,25 +234,31 @@ const M={t:10,r:12,b:24,l:48};
 function axes(svg,x,y,w,h,xf,yf,xt){
  const y0=y(0);svg.append('g').attr('transform',`translate(0,${y0>M.t&&y0<h-M.b?y0:h-M.b})`).call(d3.axisBottom(x).ticks(xt||Math.max(2,Math.floor(w/90))).tickFormat(xf).tickSizeOuter(0));
  svg.append('g').attr('transform',`translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(yf).tickSizeOuter(0)).call(g=>g.selectAll('.tick line').clone().attr('x2',w-M.l-M.r).attr('stroke','var(--cds-chart-grid)'));}
+// Dotted vertical line marking the system expansion.
+function marker(svg,x,h,d,label){if(!d)return;const [a,b]=x.domain();if(d<a||d>b)return;
+ svg.append('line').attr('x1',x(d)).attr('x2',x(d)).attr('y1',M.t).attr('y2',h-M.b).style('stroke','var(--cds-chart-reference)').attr('stroke-dasharray','2 3');
+ svg.append('text').attr('x',x(d)+4).attr('y',M.t+10).text(label);}
 const near=(rows,x,ev)=>{const dx=x.invert(ev.offsetX);return rows[d3.minIndex(rows,q=>Math.abs(q.d-dx))]};
 const hit=(svg,w,h)=>svg.append('rect').attr('x',M.l).attr('y',M.t).attr('width',w-M.l-M.r).attr('height',h-M.t-M.b).attr('fill','transparent');
 dash.draw('curve',el=>{const s=dash.data('curve');if(!ok(s)){el.textContent='—';return}
- const rows=s.data.map(r=>({d:parse(r.month),a:r.actual==null?null:+r.actual,p12:r.p12==null?null:+r.p12,pall:r.pall==null?null:+r.pall,n:+r.net}));
+ const rows=s.data;
  frame(el,280,(svg,w,h,show,hide)=>{
-  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),net=rows[0].n;
+  const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),net=rows[0].net;
   const y=d3.scaleLinear().domain([0,net*1.08]).range([h-M.b,M.t]);
   svg.append('line').attr('x1',M.l).attr('x2',w-M.r).attr('y1',y(net)).attr('y2',y(net)).style('stroke','var(--cds-chart-reference)').attr('stroke-dasharray','4 3');
   svg.append('text').attr('x',M.l+4).attr('y',y(net)-4).text('Net cost '+usd(net));
-  axes(svg,x,y,w,h,d3.utcFormat('%Y'),d3.format('$~s'),Math.max(2,Math.floor(w/110)));
+  marker(svg,x,h,rows[0].expanded,'Expanded');
+  axes(svg,x,y,w,h,d3.utcFormat('%Y'),d3.format('$~s'),d3.utcYear.every(w<500?2:1));
   const L=(f,c,da)=>svg.append('path').datum(rows.filter(r=>r[f]!=null)).attr('fill','none').attr('stroke-width',da?2:2.75).style('stroke',c).attr('stroke-dasharray',da||null).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r[f])));
-  L('pall',col(2),'5 4');L('p12',col(1),'5 4');L('a',col(0));
+  L('f',col(1),'5 4');L('r',col(2),'5 4');L('a',col(0));
   const cur=rows.filter(r=>r.a!=null).pop();
   svg.append('circle').attr('cx',x(cur.d)).attr('cy',y(cur.a)).attr('r',4).style('fill',col(0));
-  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': '+(r.a!=null?usd(r.a)+' saved':['12-mo '+(r.p12!=null?usd(r.p12):'done'),'avg '+(r.pall!=null?usd(r.pall):'done')].join(' · ')))}).on('mouseleave',hide);})});
+  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': '+(r.a!=null?usd(r.a)+' saved':['flat '+(r.f!=null?usd(r.f):'paid back'),'rising '+(r.r!=null?usd(r.r):'paid back')].join(' · ')))}).on('mouseleave',hide);})});
 dash.draw('energy',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—';return}
- const rows=s.data.map(r=>({d:parse(r.month),g:+r.generated_kwh,c:+r.consumed_kwh}));
+ const rows=s.data.map(r=>({d:parse(r.month),g:+r.generated_kwh,c:+r.consumed_kwh})),k=K();
  frame(el,240,(svg,w,h,show,hide)=>{
   const x=d3.scaleUtc().domain(d3.extent(rows,r=>r.d)).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>Math.max(r.g,r.c))*1.05]).range([h-M.b,M.t]);
+  marker(svg,x,h,ok(k)?k.data[0].expanded:null,'');
   axes(svg,x,y,w,h,d3.utcFormat('%b %y'),num);
   [['g',0],['c',1]].forEach(([f,i])=>svg.append('path').datum(rows).attr('fill','none').attr('stroke-width',2).style('stroke',col(i)).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r[f]))));
   hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': '+r.g+' gen / '+r.c+' used kWh')}).on('mouseleave',hide);})});
@@ -236,10 +293,16 @@ dash.draw('rates',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—
   hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);show(ev,fmtM(r.d)+': pay $'+r.a.toFixed(3)+' / credited $'+r.b.toFixed(3)+' per kWh')}).on('mouseleave',hide);})});
 
 const redrawAll=()=>Object.keys(draws).forEach(n=>dash.draw(n));
-Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv')]).then(([solar,project])=>{
- store.solar=solar;store.project=project;
- calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>store[i]))});
- redrawAll();
+const recompute=()=>calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>store[i]))});
+// meta.json is written by the deploy workflow; it is missing in a local preview, which is fine.
+const meta=fetch('data/meta.json').then(r=>r.ok?r.json():null).catch(()=>null);
+Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta]).then(([solar,project,m])=>{
+ store.solar=solar;store.project=project;store.meta=m;
+ store.observed=observedGrowth(solar);
+ A.g=store.observed?Math.round(store.observed.g*1000)/1000:0.03;   // nearest 0.1%
+ const gi=document.getElementById('rate-g');gi.value=(A.g*100).toFixed(1);
+ gi.addEventListener('input',()=>{const v=parseFloat(gi.value);if(!isFinite(v))return;A.g=Math.max(-0.05,Math.min(0.15,v/100));recompute();redrawAll()});
+ recompute();redrawAll();
  let w=document.querySelector('.sp').clientWidth,raf=0;
  new ResizeObserver(()=>{const nw=document.querySelector('.sp').clientWidth;if(nw===w)return;w=nw;cancelAnimationFrame(raf);raf=requestAnimationFrame(redrawAll)}).observe(document.body);
 }).catch(e=>{console.error(e);const el=document.getElementById('load-error');el.style.display='block';el.textContent='Could not load the data files (data/solar.csv, data/project.csv). If you opened this file directly, serve the folder instead, for example: python3 -m http.server'});

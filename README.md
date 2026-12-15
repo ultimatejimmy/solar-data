@@ -4,7 +4,10 @@ A static page (`index.html`) that charts monthly solar generation, bills and sav
 the system pays for itself. Data lives in `data/`:
 
 - `data/solar.csv` is refreshed weekly by the GitHub Actions workflow from the public Google Sheet.
-- `data/project.csv` holds the fixed project numbers (system cost, tax credit, grant). Edit by hand if they change.
+- `data/project.csv` holds the fixed project numbers and assumptions. Edit by hand if they change:
+  - `system_cost`, `tax_credit`, `grant`: dollars (system cost includes the May 2025 expansion).
+  - `expanded`: month the system was expanded (`YYYY-MM`), marked on the charts.
+  - `lifetime_years`, `degradation`: used for the lifetime savings estimate (0.005 = 0.5% less output a year).
 
 ## Set up
 
