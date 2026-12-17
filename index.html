@@ -62,6 +62,17 @@ body{padding:24px 16px 48px}
 .sp .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:6px}
 .sp .ptile{border-radius:6px;padding:6px 4px;text-align:center;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;color:#fff;line-height:1.3}
 .sp .ptile b{display:block;font-size:14px;font-weight:600}
+.sp .months{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.sp .months button{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:999px;padding:4px 10px;cursor:pointer}
+.sp .months button[aria-pressed=true]{color:var(--color-fg);border-color:var(--color-fg);font-weight:600}
+.sp .flow{display:grid;grid-template-columns:minmax(92px,auto) 1fr;gap:10px 14px;align-items:center;margin-top:16px}
+.sp .flow .rl{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);line-height:1.3}
+.sp .flow .rl b{display:block;color:var(--color-fg);font-size:var(--cds-font-size-body);font-weight:600}
+.sp .fbar{display:flex;height:44px;border-radius:8px;overflow:hidden}
+.sp .fseg{display:flex;align-items:center;padding:0 10px;color:#fff;font-size:var(--cds-font-size-caption);font-weight:600;white-space:nowrap;overflow:hidden;min-width:0}
+.sp .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--cds-gap-md);margin-top:18px}
+.sp .facts .dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.sp .tipline{margin-top:16px;padding:10px 14px;border-radius:8px;background:var(--color-bg);line-height:1.45}
 </style>
 </head>
 <body>
@@ -159,10 +170,9 @@ body{padding:24px 16px 48px}
 </div>
 <div class="card" id="c-use" style="margin-top:var(--cds-gap-md)" hidden>
  <h2>Where your solar goes</h2>
- <div class="wxstatus" data-draw="usenote"></div>
- <div class="key"><span><i data-k="ok"></i>Used at home</span><span><i data-k="1"></i>Sent to the grid</span></div>
- <div class="chart" data-draw="use" role="img" aria-label="Solar used at home vs sent to the grid, by month">—</div>
- <p class="sub">By month only, on purpose: day-by-day home use would show when the house is empty.</p>
+ <p class="sub">Monthly only, on purpose: day-by-day home use would show when the house is empty.</p>
+ <div class="months" data-draw="usemonths" role="group" aria-label="Month"></div>
+ <div data-draw="useflow"></div>
 </div>
 <div class="stack">
 <div class="card" id="c-yoy">
@@ -402,19 +412,30 @@ function useModel(){const m=EN().months;if(!m||m.length<2)return null;const out=
   const prod=b.production-a.production,exp=b.export-a.export,imp=b.import-a.import,cons=b.consumption-a.consumption;
   if(!(prod>0)||exp<0)continue;const d=pDay(a.date);out.push({d,label:d.getUTCDate()<=3?fmtM(d):'From '+fmtD(d),prod,exp,self:Math.max(0,prod-exp),imp,cons})}
  return out.length?out:null}
-dash.draw('usenote',el=>{const u=useModel();if(!u){el.textContent='';return}const r=u[u.length-1];
- const rates=store.solar.filter(q=>q.retail_rate!=='').pop(),rr=+rates.retail_rate,og=+rates.overgen_rate,sh=r.self/r.prod;
- el.innerHTML='';const b=document.createElement('b');b.textContent=r.label+': you used '+d3.format('.0%')(sh)+' of your solar at home. ';
- el.append(b,num(Math.round(r.self))+' kWh used directly saved about '+usd(r.self*rr)+' at $'+rr.toFixed(3)+'/kWh; '+num(Math.round(r.exp))+' kWh sent to the grid earned about '+usd(r.exp*og)+' at $'+og.toFixed(3)+'/kWh. Each kWh moved from exporting to using at home (running the dishwasher or laundry or charging a car while the sun is up) is worth about $'+(rr-og).toFixed(2)+' more.')});
-dash.draw('use',el=>{const u=useModel();if(!u){el.textContent='—';return}
- frame(el,220,(svg,w,h,show,hide)=>{
-  const x=d3.scaleBand().domain(u.map(r=>r.label)).range([M.l,w-M.r]).padding(0.3),y=d3.scaleLinear().domain([0,d3.max(u,r=>r.prod)*1.08]).range([h-M.b,M.t]);
-  svg.append('g').attr('transform',`translate(0,${h-M.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
-  svg.append('g').attr('transform',`translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(num).tickSizeOuter(0)).call(g=>g.selectAll('.tick line').clone().attr('x2',w-M.l-M.r).attr('stroke','var(--cds-chart-grid)'));
-  const tip=r=>r.label+': '+num(Math.round(r.prod))+' kWh made · '+num(Math.round(r.self))+' used at home ('+d3.format('.0%')(r.self/r.prod)+') · '+num(Math.round(r.exp))+' sent to grid · '+num(Math.round(r.imp))+' bought';
-  const bw=Math.min(x.bandwidth(),56),bx=r=>x(r.label)+(x.bandwidth()-bw)/2;
-  svg.selectAll('rect.s').data(u).join('rect').attr('class','s').attr('x',bx).attr('width',bw).attr('y',r=>y(r.self)).attr('height',r=>y(0)-y(r.self)).style('fill','var(--color-ok)').on('mousemove',(ev,r)=>show(ev,tip(r))).on('mouseleave',hide);
-  svg.selectAll('rect.e').data(u).join('rect').attr('class','e').attr('x',bx).attr('width',bw).attr('y',r=>y(r.prod)).attr('height',r=>y(r.self)-y(r.prod)).style('fill',col(1)).on('mousemove',(ev,r)=>show(ev,tip(r))).on('mouseleave',hide);})});
+let useSel=null;   // index of the month shown; null = latest
+const GRID='#8a929c';
+const elt=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+dash.draw('usemonths',el=>{const u=useModel();el.replaceChildren();if(!u||u.length<2)return;const cur=useSel==null?u.length-1:useSel;
+ u.forEach((r,i)=>{const b=elt('button',null,r.label+' · '+d3.format('.0%')(r.self/r.prod));b.type='button';b.setAttribute('aria-pressed',i===cur);
+  b.addEventListener('click',()=>{useSel=i;dash.draw('usemonths');dash.draw('useflow')});el.append(b)})});
+dash.draw('useflow',el=>{const u=useModel();el.replaceChildren();if(!u)return;const r=u[useSel==null?u.length-1:useSel];
+ const rates=store.solar.filter(q=>q.retail_rate!==''&&q.month<=fmtMo(r.d)).pop()||store.solar.filter(q=>q.retail_rate!=='').pop(),rr=+rates.retail_rate,og=+rates.overgen_rate;
+ const home=r.self+r.imp,max=Math.max(r.prod,home),k=v=>num(Math.round(v))+' kWh',pct=(v,t)=>d3.format('.0%')(v/t);
+ // Two bars on one kWh scale; the green "used at home" block is the same energy in both, so it lines up.
+ const bw=Math.max(120,(el.clientWidth||600)-120);   // bar width in px, to pick label length
+ const bar=segs=>{const b=elt('div','fbar');segs.forEach(([v,c,t,short])=>{const px=v/max*bw,sg=elt('div','fseg',px>t.length*7.5+20?t:px>44?short:'');sg.style.width=(v/max*100)+'%';sg.style.background=c;sg.title=t;b.append(sg)});
+  const pad=elt('div');pad.style.flex='1';b.append(pad);return b};
+ const flow=elt('div','flow'),lab=(t,v)=>{const d=elt('div','rl');d.append(elt('b',null,t),v);return d};
+ flow.append(lab('Your solar',k(r.prod)+' made'),bar([[r.self,'var(--color-ok)','Used at home '+pct(r.self,r.prod),pct(r.self,r.prod)],[r.exp,col(1),'To the grid '+pct(r.exp,r.prod),pct(r.exp,r.prod)]]),
+  lab('Your home',k(home)+' used'),bar([[r.self,'var(--color-ok)','From your panels '+pct(r.self,home),pct(r.self,home)],[r.imp,GRID,'From the grid '+pct(r.imp,home),pct(r.imp,home)]]));
+ const facts=elt('div','facts'),fact=(c,t,big,sub)=>{const d=elt('div');const l=elt('div','lab');const dot=elt('span','dot');dot.style.background=c;l.append(dot,t);d.append(l,elt('div','big',big),elt('div','sub',sub));return d};
+ facts.append(fact('var(--color-ok)','Used at home',k(r.self),'saved ~'+usd(r.self*rr)+' at $'+rr.toFixed(3)+'/kWh'),
+  fact(col(1),'Sent to the grid',k(r.exp),'earned ~'+usd(r.exp*og)+' at $'+og.toFixed(3)+'/kWh'),
+  fact(GRID,'Bought from the grid',k(r.imp),'~'+usd(r.imp*rr)+' before fixed charges'));
+ const gap=rr-og,shift=Math.round(Math.min(r.exp,r.imp)/4/10)*10,tip=elt('div','tipline');
+ tip.append(elt('b',null,'Using it beats selling it. '),'A kWh you use yourself is worth $'+rr.toFixed(2)+'; one you send to the grid earns $'+og.toFixed(2)+'. '+
+  (shift>=10?'Moving '+num(shift)+' kWh of laundry, dishwasher or car charging into sunny hours (a quarter of what you exported) would have saved about '+usd(shift*gap)+' more that month.':''));
+ el.append(flow,facts,tip)});
 function frame(el,h,build){
  const w=el.clientWidth||320;el.replaceChildren();
  const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('role','img').attr('aria-label',el.getAttribute('aria-label')||'');
