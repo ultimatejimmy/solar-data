@@ -76,19 +76,36 @@ def main(event_path, data_dir):
     names = labels(raw)
     panels = {names[str(k)]: num(v) for k, v in raw.items()}
     panels = {k: v for k, v in panels.items() if v is not None and v > 0}
-    # A snapshot just after midnight closes the day before.
-    day = (t - timedelta(hours=2)).date()
-
     last_path = os.path.join(data_dir, "enphase_last.json")
     last = json.load(open(last_path, encoding="utf-8")) if os.path.exists(last_path) else None
-    if last and date.fromisoformat(last["day"]) >= day:
+    # The nightly run (00:05) closes the day before. Anything else is a manual test run: it only
+    # sets a starting point if there is none yet, and the next nightly run starts counting from
+    # there without filing a partial day.
+    if not t.hour < 4:
+        if last and not last.get("partial"):
+            print(f"Not a nightly snapshot ({t.isoformat()}); ignored")
+            return
+        os.makedirs(data_dir, exist_ok=True)
+        with open(last_path, "w", encoding="utf-8") as f:
+            json.dump({"day": t.date().isoformat(), "partial": True, "production": prod, "panels": panels},
+                      f, indent=0, sort_keys=True)
+            f.write("\n")
+        print(f"Manual run at {t.isoformat()}: saved as the starting point for tonight's snapshot")
+        return
+    day = (t - timedelta(hours=4)).date()
+    if last and last.get("partial"):
+        last = dict(last, day=(day - timedelta(days=1)).isoformat(), production=prod, panels=panels)   # start fresh: no rows tonight
+        skip_rows = True
+    else:
+        skip_rows = False
+    if last and not skip_rows and date.fromisoformat(last["day"]) >= day:
         print(f"Already have {last['day']}; nothing to do")
         return
 
     # Daily production: the counter difference, spread evenly over any missed days.
     dh, drows = read_csv(os.path.join(data_dir, "enphase_daily.csv"))
     dh = dh or ["date", "production_kwh", "est"]
-    if last:
+    if last and not skip_rows:
         gap = (day - date.fromisoformat(last["day"])).days
         diff = prod - last["production"]
         if diff < 0 or diff > 300 * gap:       # counter reset or a bad read: start over
@@ -101,7 +118,7 @@ def main(event_path, data_dir):
     # Daily output per panel, same idea. New or replaced panels get a new column.
     ph, prows = read_csv(os.path.join(data_dir, "panels_daily.csv"))
     cols = ph[1:] if ph else []
-    if last and panels:
+    if last and panels and not skip_rows:
         gap = (day - date.fromisoformat(last["day"])).days
         today = {}
         for k, v in panels.items():
@@ -132,7 +149,8 @@ def main(event_path, data_dir):
     with open(last_path, "w", encoding="utf-8") as f:
         json.dump({"day": day.isoformat(), "production": prod, "panels": panels}, f, indent=0, sort_keys=True)
         f.write("\n")
-    print(f"Recorded {day}: {len(panels)} panels")
+    print(f"Starting point set after a manual run; counting from {day + timedelta(days=1)}" if skip_rows
+          else f"Recorded {day}: {len(panels)} panels")
 
 
 if __name__ == "__main__":
