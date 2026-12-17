@@ -47,7 +47,8 @@ jobs:
         # keep last week's file and deploy anyway.
         continue-on-error: true
         run: |
-          python3 scripts/update_weather.py weather.tmp && mv weather.tmp data/weather.csv
+          python3 scripts/update_weather.py weather.tmp weather_daily.tmp
+          mv weather.tmp data/weather.csv && mv weather_daily.tmp data/weather_daily.csv
 
       - name: Commit data if it changed
         run: |

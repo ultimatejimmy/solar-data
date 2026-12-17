@@ -95,15 +95,17 @@ body{padding:24px 16px 48px}
 </div>
 <div class="card" id="c-daily" hidden>
  <div class="head"><div><h2>Day by day</h2>
- <p class="sub">From the Enphase gateway, via Home Assistant, updated every night.</p></div>
- <select class="dash-select" id="daily-range" aria-label="Range"><option value="90">Last 90 days</option><option value="all">All</option></select></div>
+ <p class="sub">What the panels made each day, against what that day's sunlight should have produced.</p></div>
+ <select class="dash-select" id="daily-range" aria-label="Range"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="all">All</option></select></div>
  <div class="mini">
-  <div><div class="lab" data-draw="dyestlab">Yesterday</div><div class="big" data-draw="dyest">—</div><div class="sub" data-draw="dyestsub"></div></div>
-  <div><div class="lab" data-draw="dmonthlab">This month so far</div><div class="big" data-draw="dmonth">—</div><div class="sub">kWh generated</div></div>
-  <div><div class="lab">Saved this month, estimate</div><div class="big" data-draw="dsaved">—</div><div class="sub" data-draw="dsavedsub"></div></div>
+  <div><div class="lab" data-draw="d1lab">Latest day</div><div class="big" data-draw="d1">—</div><div class="sub" data-draw="d1sub"></div></div>
+  <div><div class="lab" data-draw="d2lab">This month so far</div><div class="big" data-draw="d2">—</div><div class="sub" data-draw="d2sub"></div></div>
+  <div><div class="lab">Last 7 days</div><div class="big" data-draw="d3">—</div><div class="sub" data-draw="d3sub"></div></div>
+  <div><div class="lab">Days that fell short</div><div class="big" data-draw="d4">—</div><div class="sub" data-draw="d4sub"></div></div>
  </div>
- <div class="key" style="margin-top:14px"><span><i data-k="0"></i>kWh generated per day</span><span><i data-k="est"></i>Estimated (Home Assistant was offline)</span></div>
- <div class="chart" data-draw="daily" role="img" aria-label="kWh generated per day, last 90 days">—</div>
+ <div class="key" style="margin-top:14px"><span><i data-k="0"></i>Made</span><span><i data-k="fg"></i>Expected for that day's sun</span><span><i data-k="1"></i>7-day average</span><span><i data-k="low"></i>Fell short for its sun</span><span><i data-k="est"></i>Estimated (Home Assistant was offline)</span></div>
+ <div class="chart" data-draw="daily" role="img" aria-label="kWh made per day against what each day's sunlight should have produced">—</div>
+ <p class="sub" data-draw="dshort"></p>
 </div>
 <div class="card" id="c-curve">
  <h2>Cumulative savings vs. what you paid</h2>
@@ -284,7 +286,7 @@ dash.calc('yearly',{inputs:['solar'],
   return[...g].map(([y,rs])=>{const gen=d3.sum(rs,r=>+r.generated_kwh),sv=d3.sum(rs,r=>+r.saved),rr=rs.filter(r=>r.retail_rate!==''&&r.retail_rate!=null);
    return{year:y,months:rs.length,generated:gen,consumed:d3.sum(rs,r=>+r.consumed_kwh),bills:d3.sum(rs,r=>+r.total_cost),saved:sv,perkwh:sv/gen,retail:rr.length?d3.mean(rr,r=>+r.retail_rate):null}});}});
 const ok=s=>s.status==='ok'&&s.data&&s.data.length;
-document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='est'?'color-mix(in srgb,'+col(0)+' 40%,transparent)':k==='watch'?SUN:k==='sun'?SUN:k==='cloud'?CLOUD:k==='band'?BAND:k==='low'?LOW:k==='hi'?HI:k==='snow'?SNOW:k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
+document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='fg'?'var(--color-fg)':k==='est'?'color-mix(in srgb,'+col(0)+' 40%,transparent)':k==='watch'?SUN:k==='sun'?SUN:k==='cloud'?CLOUD:k==='band'?BAND:k==='low'?LOW:k==='hi'?HI:k==='snow'?SNOW:k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
 const K=()=>dash.data('kpi');
 dash.draw('saved',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved):'—'});
 dash.draw('left',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].left):'—'});
@@ -363,24 +365,59 @@ dash.draw('perf',el=>{const rows=wxRows(),k=K();if(!rows){el.textContent='—';r
 const EN=()=>store.en||{};
 const perKwh=()=>{const s=store.solar.slice(-12);return d3.sum(s,r=>+r.saved)/d3.sum(s,r=>+r.generated_kwh)};
 const fmtD=d3.utcFormat('%b %-d'),pDay=d3.utcParse('%Y-%m-%d');
-dash.draw('dyestlab',el=>{const d=EN().daily;if(!d||!d.length)return;
- const local=new Date(Date.now()-new Date().getTimezoneOffset()*6e4-864e5).toISOString().slice(0,10);el.textContent=d[d.length-1].date===local?'Yesterday':'Latest day'});
-dash.draw('dyest',el=>{const d=EN().daily;el.textContent=d&&d.length?d3.format(',.1f')(+d[d.length-1].production_kwh)+' kWh':'—'});
-dash.draw('dyestsub',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='';return}const v=d.slice(-31,-1).map(r=>+r.production_kwh),last=+d[d.length-1].production_kwh,avg=d3.mean(v);
- el.textContent=fmtD(pDay(d[d.length-1].date))+(v.length>=7?' · '+(last>=avg?pc(last/avg-1)+' above':pc(1-last/avg)+' below')+' the last 30 days’ average':'')});
-const monthRows=()=>{const d=EN().daily;if(!d||!d.length)return[];const m=d[d.length-1].date.slice(0,7);return d.filter(r=>r.date.startsWith(m))};
-dash.draw('dmonthlab',el=>{const r=monthRows();el.textContent=r.length?d3.utcFormat('%B')(pDay(r[0].date))+' so far ('+r.length+' days)':'This month so far'});
-dash.draw('dmonth',el=>{const r=monthRows();el.textContent=r.length?num(Math.round(d3.sum(r,q=>+q.production_kwh))):'—'});
-dash.draw('dsaved',el=>{const r=monthRows();el.textContent=r.length&&store.solar?usd(d3.sum(r,q=>+q.production_kwh)*perKwh()):'—'});
-dash.draw('dsavedsub',el=>{el.textContent=store.solar?'at '+usd2(perKwh())+' saved per kWh, the last 12 bills’ average':''});
-dash.draw('daily',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='—';return}
- const rng=document.getElementById('daily-range').value,rows=(rng==='all'?d:d.slice(-90)).map(r=>({d:pDay(r.date),v:+r.production_kwh,est:r.est==='1'}));
- frame(el,200,(svg,w,h,show,hide)=>{
-  const x=d3.scaleUtc().domain([d3.utcDay.offset(rows[0].d,-1),d3.utcDay.offset(rows[rows.length-1].d,1)]).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.v)*1.08]).range([h-M.b,M.t]);
+// Each day vs what its sunlight should have produced: output per unit of sun is taken as the
+// median of the previous 30 days, so it follows the season, snow season and slow degradation.
+const SHORT=0.75,SHORT_PC=0.6,SUNNY=0.75;   // short: under 75% of expected on a sunny day (75%+ of the season's best sun), under 60% on a partly cloudy one
+let dmCache=null;
+function dailyModel(){const d=EN().daily;if(!d||!d.length)return null;if(dmCache&&dmCache.src===d)return dmCache;
+ const W=new Map((store.wxDaily||[]).map(r=>[r.date,r]));
+ const rows=d.map(r=>{const w=W.get(r.date);return{date:r.date,d:pDay(r.date),v:+r.production_kwh,est:r.est==='1',sun:w?+w.sun_kwh_m2:null,snow:w?+w.snow_in:0,temp:w&&w.temp_f!==''?+w.temp_f:null}});
+ const ok1=r=>!r.est&&r.sun>0.5;
+ rows.forEach((r,i)=>{
+  let win=rows.slice(Math.max(0,i-30),i).filter(ok1);if(win.length<10)win=rows.filter(ok1).slice(0,30);
+  const k=d3.median(win,q=>q.v/q.sun);r.exp=r.sun!=null&&k?k*r.sun:null;r.pct=r.exp?r.v/r.exp:null;
+  const near=rows.slice(Math.max(0,i-15),i+16).filter(q=>q.sun!=null),best=d3.quantile(near.map(q=>q.sun).sort(d3.ascending),0.9);
+  r.sky=r.sun==null||!best?null:r.sun/best>=SUNNY?'sunny':r.sun/best>=0.4?'partly cloudy':'cloudy';
+  r.snowy=rows.slice(Math.max(0,i-3),i+1).some(q=>q.snow>=0.5);
+  r.short=r.pct!=null&&!r.snowy&&!r.est&&(r.sky==='sunny'&&r.pct<SHORT||r.sky==='partly cloudy'&&r.pct<SHORT_PC);
+  r.avg7=i>=6?d3.mean(rows.slice(i-6,i+1),q=>q.v):null;});
+ dmCache={src:d,rows};return dmCache}
+const pctf0=d3.format('.0%'),kwh1=v=>d3.format(',.1f')(v)+' kWh',dayf=d3.utcFormat('%a %b %-d');
+dash.draw('d1lab',el=>{const m=dailyModel();if(!m)return;const local=new Date(Date.now()-new Date().getTimezoneOffset()*6e4-864e5).toISOString().slice(0,10);
+ el.textContent=m.rows[m.rows.length-1].date===local?'Yesterday':'Latest day'});
+dash.draw('d1',el=>{const m=dailyModel();el.textContent=m?kwh1(m.rows[m.rows.length-1].v):'—'});
+dash.draw('d1sub',el=>{const m=dailyModel();if(!m){el.textContent='';return}const r=m.rows[m.rows.length-1];
+ el.textContent=fmtD(r.d)+(r.pct!=null?' · '+pctf0(r.pct)+' of what its sun allowed'+(r.sky?' ('+r.sky+')':''):' · weather not in yet')});
+const mRows=()=>{const m=dailyModel();if(!m)return[];const k=m.rows[m.rows.length-1].date.slice(0,7);return m.rows.filter(r=>r.date.startsWith(k))};
+dash.draw('d2lab',el=>{const r=mRows();el.textContent=r.length?d3.utcFormat('%B')(r[0].d)+' so far ('+r.length+' day'+(r.length>1?'s':'')+')':'This month so far'});
+dash.draw('d2',el=>{const r=mRows();el.textContent=r.length?num(Math.round(d3.sum(r,q=>q.v)))+' kWh':'—'});
+dash.draw('d2sub',el=>{const r=mRows();if(!r.length||!store.solar){el.textContent='';return}const w=r.filter(q=>q.exp!=null);
+ el.textContent='~'+usd(d3.sum(r,q=>q.v)*perKwh())+' saved'+(w.length?' · '+pctf0(d3.sum(w,q=>q.v)/d3.sum(w,q=>q.exp))+' of what the sun allowed':'')});
+dash.draw('d3',el=>{const m=dailyModel();el.textContent=m&&m.rows.length>=7?d3.format(',.1f')(d3.mean(m.rows.slice(-7),q=>q.v))+' kWh/day':'—'});
+dash.draw('d3sub',el=>{const m=dailyModel();if(!m||m.rows.length<14){el.textContent='';return}const a=m.rows.slice(-7),b=m.rows.slice(-14,-7);
+ const dv=d3.sum(a,q=>q.v)/d3.sum(b,q=>q.v)-1,ws=a.concat(b).every(q=>q.sun!=null),ds=ws?d3.sum(a,q=>q.sun)/d3.sum(b,q=>q.sun)-1:null;
+ el.textContent=(dv>=0?'+':'−')+pctf0(Math.abs(dv))+' vs the week before'+(ds!=null?' (sunlight '+(ds>=0?'+':'−')+pctf0(Math.abs(ds))+')':'')});
+const rangeRows=()=>{const m=dailyModel();if(!m)return[];const v=document.getElementById('daily-range').value;return v==='all'?m.rows:m.rows.slice(-v)};
+dash.draw('d4',el=>{const r=rangeRows();el.textContent=r.length?String(r.filter(q=>q.short).length):'—'});
+dash.draw('d4sub',el=>{const r=rangeRows();if(!r.length){el.textContent='';return}const v=document.getElementById('daily-range').value;
+ el.textContent=(v==='all'?'since '+fmtM(r[0].d):'in the last '+v+' days')+', for the sun they had'});
+dash.draw('dshort',el=>{const r=rangeRows();if(!r.length){el.textContent='';return}const sh=r.filter(q=>q.short);
+ el.textContent=sh.length?'Days that fell short: '+sh.map(q=>fmtD(q.d)+' ('+pctf0(q.pct)+')').join(', ')+'. Worth a look in the Enphase app’s graph for that day: the usual causes are a grid outage, an inverter or gateway trip, frost or snow on the panels that the weather data missed, or a gap in reporting.'
+  :'No days fell short in this period. Cloudy days run a little under the expected mark, which is normal: panels lose some efficiency in dim light.'});
+dash.draw('daily',el=>{const m=dailyModel();if(!m){el.textContent='—';return}const rows=rangeRows();
+ frame(el,240,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain([d3.utcDay.offset(rows[0].d,-1),d3.utcDay.offset(rows[rows.length-1].d,1)]).range([M.l,w-M.r]);
+  const y=d3.scaleLinear().domain([0,d3.max(rows,r=>Math.max(r.v,r.exp||0))*1.08]).range([h-M.b,M.t]);
   axes(svg,x,y,w,h,rows.length>120?d3.utcFormat('%b %y'):d3.utcFormat('%b %-d'),num);
-  const bw=Math.max(1,(w-M.l-M.r)/(rows.length+2)-(rows.length>120?0:1));
-  svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(r.v)).attr('height',r=>y(0)-y(r.v)).style('fill',col(0)).style('opacity',r=>r.est?0.4:1)
-   .on('mousemove',(ev,r)=>show(ev,d3.utcFormat('%a %b %-d')(r.d)+': '+d3.format(',.1f')(r.v)+' kWh'+(r.est?' (estimated)':''))).on('mouseleave',hide);})});
+  const step=(w-M.l-M.r)/(rows.length+2),bw=Math.max(1,step-(rows.length>120?0:Math.min(3,step*0.25)));
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(r.v)).attr('height',r=>y(0)-y(r.v))
+   .style('fill',r=>r.short?LOW:col(0)).style('opacity',r=>r.est?0.4:1);
+  const ex=rows.filter(r=>r.exp!=null);
+  if(rows.length<=100)svg.selectAll('line.e').data(ex).join('line').attr('class','e').attr('x1',r=>x(r.d)-bw/2-1).attr('x2',r=>x(r.d)+bw/2+1).attr('y1',r=>y(r.exp)).attr('y2',r=>y(r.exp)).style('stroke','var(--color-fg)').attr('stroke-width',2);
+  else svg.append('path').datum(ex).attr('fill','none').style('stroke','var(--color-fg)').attr('stroke-width',1).style('opacity',0.55).attr('d',d3.line().x(r=>x(r.d)).y(r=>y(r.exp)));
+  svg.append('path').datum(rows.filter(r=>r.avg7!=null)).attr('fill','none').style('stroke',col(1)).attr('stroke-width',2.5).attr('d',d3.line().curve(d3.curveMonotoneX).x(r=>x(r.d)).y(r=>y(r.avg7)));
+  hit(svg,w,h).on('mousemove',ev=>{const r=near(rows,x,ev);
+   show(ev,dayf(r.d)+': made '+kwh1(r.v)+(r.est?' (estimated)':'')+(r.exp!=null?' · expected ~'+d3.format('.0f')(r.exp)+' for its sun ('+pctf0(r.pct)+')':'')+(r.sky?' · '+r.sky:'')+(r.snow>=0.1?' · '+d3.format('.1f')(r.snow)+' in snow':''))}).on('mouseleave',hide);})});
 // Panels: compare each with the median of its install group over the last 7 days.
 function panelModel(){const pd=EN().panels;if(!pd||!pd.length)return null;
  const cols=pd.columns.slice(1),win=pd.slice(-7),life=(EN().last||{}).panels||{};
@@ -487,7 +524,7 @@ dash.draw('bill',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—'
    .on('mousemove',(ev,r)=>show(ev,fmtM(r.d)+': '+(r.v<0?'credit ':'')+usd2(Math.abs(r.v)))).on('mouseleave',hide);})});
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 window.yoyMetric='saved';
-document.getElementById('daily-range').addEventListener('change',()=>dash.draw('daily'));
+document.getElementById('daily-range').addEventListener('change',()=>['daily','d4','d4sub','dshort'].forEach(n=>dash.draw(n)));
 const sel=document.getElementById('yoy-metric');if(sel)sel.addEventListener('change',()=>{window.yoyMetric=sel.value;dash.draw('yoy')});
 dash.draw('yoykey',el=>{const s=dash.data('solar');el.replaceChildren();if(!ok(s))return;
  [...new Set(s.data.map(r=>r.month.slice(0,4)))].filter(y=>y!=='2022').forEach((y,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.style.background=col(i);sp.append(ic,y);el.appendChild(sp)})});
@@ -514,10 +551,10 @@ const recompute=()=>calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>s
 const meta=fetch('data/meta.json').then(r=>r.ok?r.json():null).catch(()=>null);
 const wx=d3.csv('data/weather.csv').catch(()=>null);   // optional
 const opt=f=>d3.csv(f).catch(()=>null);
-const en=Promise.all([opt('data/enphase_daily.csv'),opt('data/panels_daily.csv'),d3.csv('data/enphase_months.csv',r=>({date:r.date,...Object.fromEntries(['production','consumption','import','export'].map(k=>[k,r[k]===''?'':+r[k]]))})).catch(()=>null),d3.json('data/enphase_last.json').catch(()=>null)])
- .then(([daily,panels,months,last])=>({daily,panels,months,last}));
+const en=Promise.all([opt('data/weather_daily.csv'),opt('data/enphase_daily.csv'),opt('data/panels_daily.csv'),d3.csv('data/enphase_months.csv',r=>({date:r.date,...Object.fromEntries(['production','consumption','import','export'].map(k=>[k,r[k]===''?'':+r[k]]))})).catch(()=>null),d3.json('data/enphase_last.json').catch(()=>null)])
+ .then(([wxd,daily,panels,months,last])=>({wxd,daily,panels,months,last}));
 Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta,wx,en]).then(([solar,project,m,wxRows,enData])=>{
- store.en=enData;
+ store.en=enData;store.wxDaily=enData.wxd;
  store.solar=solar;store.project=project;store.meta=m;store.wxRaw=wxRows;
  store.wx=addWeather(solar,wxRows);
  if(store.wx){const e=pj(project).expanded;wxModel(solar,e?parse(e):null)}
