@@ -94,14 +94,15 @@ body{padding:24px 16px 48px}
  <div class="sub" data-draw="barnote"></div>
 </div>
 <div class="card" id="c-daily" hidden>
- <h2>Day by day</h2>
- <p class="sub">From the Enphase gateway, via Home Assistant, updated every night.</p>
+ <div class="head"><div><h2>Day by day</h2>
+ <p class="sub">From the Enphase gateway, via Home Assistant, updated every night.</p></div>
+ <select class="dash-select" id="daily-range" aria-label="Range"><option value="90">Last 90 days</option><option value="all">All</option></select></div>
  <div class="mini">
-  <div><div class="lab">Yesterday</div><div class="big" data-draw="dyest">—</div><div class="sub" data-draw="dyestsub"></div></div>
+  <div><div class="lab" data-draw="dyestlab">Yesterday</div><div class="big" data-draw="dyest">—</div><div class="sub" data-draw="dyestsub"></div></div>
   <div><div class="lab" data-draw="dmonthlab">This month so far</div><div class="big" data-draw="dmonth">—</div><div class="sub">kWh generated</div></div>
   <div><div class="lab">Saved this month, estimate</div><div class="big" data-draw="dsaved">—</div><div class="sub" data-draw="dsavedsub"></div></div>
  </div>
- <div class="key" style="margin-top:14px"><span><i data-k="0"></i>kWh generated per day</span><span><i data-k="est"></i>Estimated (Home Assistant missed a night)</span></div>
+ <div class="key" style="margin-top:14px"><span><i data-k="0"></i>kWh generated per day</span><span><i data-k="est"></i>Estimated (Home Assistant was offline)</span></div>
  <div class="chart" data-draw="daily" role="img" aria-label="kWh generated per day, last 90 days">—</div>
 </div>
 <div class="card" id="c-curve">
@@ -362,6 +363,8 @@ dash.draw('perf',el=>{const rows=wxRows(),k=K();if(!rows){el.textContent='—';r
 const EN=()=>store.en||{};
 const perKwh=()=>{const s=store.solar.slice(-12);return d3.sum(s,r=>+r.saved)/d3.sum(s,r=>+r.generated_kwh)};
 const fmtD=d3.utcFormat('%b %-d'),pDay=d3.utcParse('%Y-%m-%d');
+dash.draw('dyestlab',el=>{const d=EN().daily;if(!d||!d.length)return;
+ const local=new Date(Date.now()-new Date().getTimezoneOffset()*6e4-864e5).toISOString().slice(0,10);el.textContent=d[d.length-1].date===local?'Yesterday':'Latest day'});
 dash.draw('dyest',el=>{const d=EN().daily;el.textContent=d&&d.length?d3.format(',.1f')(+d[d.length-1].production_kwh)+' kWh':'—'});
 dash.draw('dyestsub',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='';return}const v=d.slice(-31,-1).map(r=>+r.production_kwh),last=+d[d.length-1].production_kwh,avg=d3.mean(v);
  el.textContent=fmtD(pDay(d[d.length-1].date))+(v.length>=7?' · '+(last>=avg?pc(last/avg-1)+' above':pc(1-last/avg)+' below')+' the last 30 days’ average':'')});
@@ -371,11 +374,11 @@ dash.draw('dmonth',el=>{const r=monthRows();el.textContent=r.length?num(Math.rou
 dash.draw('dsaved',el=>{const r=monthRows();el.textContent=r.length&&store.solar?usd(d3.sum(r,q=>+q.production_kwh)*perKwh()):'—'});
 dash.draw('dsavedsub',el=>{el.textContent=store.solar?'at '+usd2(perKwh())+' saved per kWh, the last 12 bills’ average':''});
 dash.draw('daily',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='—';return}
- const rows=d.slice(-90).map(r=>({d:pDay(r.date),v:+r.production_kwh,est:r.est==='1'}));
+ const rng=document.getElementById('daily-range').value,rows=(rng==='all'?d:d.slice(-90)).map(r=>({d:pDay(r.date),v:+r.production_kwh,est:r.est==='1'}));
  frame(el,200,(svg,w,h,show,hide)=>{
   const x=d3.scaleUtc().domain([d3.utcDay.offset(rows[0].d,-1),d3.utcDay.offset(rows[rows.length-1].d,1)]).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.v)*1.08]).range([h-M.b,M.t]);
-  axes(svg,x,y,w,h,d3.utcFormat('%b %-d'),num);
-  const bw=Math.max(1,(w-M.l-M.r)/(rows.length+2)-1);
+  axes(svg,x,y,w,h,rows.length>120?d3.utcFormat('%b %y'):d3.utcFormat('%b %-d'),num);
+  const bw=Math.max(1,(w-M.l-M.r)/(rows.length+2)-(rows.length>120?0:1));
   svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(r.v)).attr('height',r=>y(0)-y(r.v)).style('fill',col(0)).style('opacity',r=>r.est?0.4:1)
    .on('mousemove',(ev,r)=>show(ev,d3.utcFormat('%a %b %-d')(r.d)+': '+d3.format(',.1f')(r.v)+' kWh'+(r.est?' (estimated)':''))).on('mouseleave',hide);})});
 // Panels: compare each with the median of its install group over the last 7 days.
@@ -484,6 +487,7 @@ dash.draw('bill',el=>{const s=dash.data('solar');if(!ok(s)){el.textContent='—'
    .on('mousemove',(ev,r)=>show(ev,fmtM(r.d)+': '+(r.v<0?'credit ':'')+usd2(Math.abs(r.v)))).on('mouseleave',hide);})});
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 window.yoyMetric='saved';
+document.getElementById('daily-range').addEventListener('change',()=>dash.draw('daily'));
 const sel=document.getElementById('yoy-metric');if(sel)sel.addEventListener('change',()=>{window.yoyMetric=sel.value;dash.draw('yoy')});
 dash.draw('yoykey',el=>{const s=dash.data('solar');el.replaceChildren();if(!ok(s))return;
  [...new Set(s.data.map(r=>r.month.slice(0,4)))].filter(y=>y!=='2022').forEach((y,i)=>{const sp=document.createElement('span'),ic=document.createElement('i');ic.style.background=col(i);sp.append(ic,y);el.appendChild(sp)})});
