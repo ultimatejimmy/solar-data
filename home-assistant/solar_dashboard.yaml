@@ -1,0 +1,70 @@
+# Solar dashboard: every night, send the Enphase lifetime counters to GitHub.
+#
+# Install as a Home Assistant package (see home-assistant/README.md):
+#   1. configuration.yaml:   homeassistant:
+#                              packages: !include_dir_named packages
+#   2. Copy this file to <config>/packages/solar_dashboard.yaml
+#   3. secrets.yaml:          solar_dashboard_github_token: "Bearer github_pat_..."
+#   4. Restart Home Assistant.
+#
+# Needs Home Assistant 2024.10 or newer and the Enphase Envoy integration, with each
+# inverter's "Lifetime energy production" sensor enabled (they are off by default).
+#
+# What it sends: lifetime kWh counters only (system production; consumption, grid import
+# and export if your gateway has consumption meters; and each microinverter). The GitHub
+# workflow turns them into daily production, per-panel output and MONTHLY consumption.
+
+rest_command:
+  solar_dashboard_push:
+    url: https://api.github.com/repos/ultimatejimmy/solar-data/dispatches
+    method: post
+    headers:
+      Authorization: !secret solar_dashboard_github_token
+      Accept: application/vnd.github+json
+      X-GitHub-Api-Version: "2022-11-28"
+    content_type: application/json
+    payload: >-
+      {%- set ns = namespace(panels={}, sys={}) -%}
+      {%- set factor = {'Wh': 0.001, 'kWh': 1, 'MWh': 1000} -%}
+      {%- for e in integration_entities('enphase_envoy')
+            if e.startswith('sensor.') and 'lifetime' in e and states(e) | is_number -%}
+        {%- set f = factor.get(state_attr(e, 'unit_of_measurement')) -%}
+        {%- if f is not none -%}
+          {%- set v = (states(e) | float * f) | round(3) -%}
+          {%- if device_attr(e, 'model') == 'Inverter' -%}
+            {%- set ns.panels = dict(ns.panels, **{(device_attr(e, 'serial_number') or e): v}) -%}
+          {%- elif e.endswith('_lifetime_energy_production') -%}
+            {%- set ns.sys = dict(ns.sys, **{'production': v}) -%}
+          {%- elif e.endswith('_lifetime_energy_consumption') -%}
+            {%- set ns.sys = dict(ns.sys, **{'consumption': v}) -%}
+          {%- elif e.endswith('_lifetime_net_energy_consumption') -%}
+            {%- set ns.sys = dict(ns.sys, **{'import': v}) -%}
+          {%- elif e.endswith('_lifetime_net_energy_production') -%}
+            {%- set ns.sys = dict(ns.sys, **{'export': v}) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ {'event_type': 'enphase',
+          'client_payload': dict(ns.sys, **{'time': now().isoformat(), 'panels': ns.panels})} | to_json }}
+
+automation:
+  - id: solar_dashboard_nightly_upload
+    alias: "Solar dashboard: nightly upload"
+    description: Sends last night's Enphase counters to the solar dashboard on GitHub.
+    mode: single
+    triggers:
+      - trigger: time
+        at: "00:05:00"
+    actions:
+      - action: rest_command.solar_dashboard_push
+        response_variable: result
+      - if:
+          - condition: template
+            value_template: "{{ result.status != 204 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              title: Solar dashboard upload failed
+              message: >-
+                GitHub answered {{ result.status }}: {{ result.content }}.
+                A 401 usually means the token in secrets.yaml has expired.

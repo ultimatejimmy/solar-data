@@ -58,6 +58,10 @@ body{padding:24px 16px 48px}
 .sp h3{font-size:var(--cds-font-size-body);font-weight:500;margin:14px 0 2px}
 .sp .wxstatus{margin:8px 0 4px;padding:10px 14px;border-radius:8px;background:var(--color-bg);line-height:1.45}
 .sp .wxstatus b{font-weight:600}
+.sp .pgroup{margin-top:12px}
+.sp .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:6px}
+.sp .ptile{border-radius:6px;padding:6px 4px;text-align:center;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;color:#fff;line-height:1.3}
+.sp .ptile b{display:block;font-size:14px;font-weight:600}
 </style>
 </head>
 <body>
@@ -77,6 +81,17 @@ body{padding:24px 16px 48px}
  <h2>Paid back <span data-draw="pct">—</span></h2>
  <div class="bar"><div data-draw="barfill"></div></div>
  <div class="sub" data-draw="barnote"></div>
+</div>
+<div class="card" id="c-daily" hidden>
+ <h2>Day by day</h2>
+ <p class="sub">From the Enphase gateway, via Home Assistant, updated every night.</p>
+ <div class="mini">
+  <div><div class="lab">Yesterday</div><div class="big" data-draw="dyest">—</div><div class="sub" data-draw="dyestsub"></div></div>
+  <div><div class="lab" data-draw="dmonthlab">This month so far</div><div class="big" data-draw="dmonth">—</div><div class="sub">kWh generated</div></div>
+  <div><div class="lab">Saved this month, estimate</div><div class="big" data-draw="dsaved">—</div><div class="sub" data-draw="dsavedsub"></div></div>
+ </div>
+ <div class="key" style="margin-top:14px"><span><i data-k="0"></i>kWh generated per day</span><span><i data-k="est"></i>Estimated (Home Assistant missed a night)</span></div>
+ <div class="chart" data-draw="daily" role="img" aria-label="kWh generated per day, last 90 days">—</div>
 </div>
 <div class="card" id="c-curve">
  <h2>Cumulative savings vs. what you paid</h2>
@@ -134,6 +149,20 @@ body{padding:24px 16px 48px}
  <p>“Expected” output takes the sunlight during the bill and multiplies it by how much your system usually makes from that much sun at that time of year (winter is lower: snow, short days, low sun). It's worked out separately for the system before and after the expansion, so the bills around the expansion have no expected value.</p>
  <p>Low with snow usually means the panels were covered. Low with no snow is worth a look: shading, dirt, or an inverter fault. High usually points to the bill, not the panels, for example an estimated meter read corrected the next month.</p>
  </details>
+</div>
+<div class="card" id="c-panels" style="margin-top:var(--cds-gap-md)" hidden>
+ <h2>Panel health</h2>
+ <div class="wxstatus" data-draw="pstatus"></div>
+ <p class="sub">Each square is one panel: what it made over the last 7 days, compared with the median of the panels installed at the same time. Weather hits every panel alike, so a panel well below its neighbours has a problem of its own. Labels are the end of each microinverter's serial number, as shown in the Enphase app.</p>
+ <div class="key"><span><i data-k="ok"></i>90% or more</span><span><i data-k="watch"></i>75–90%</span><span><i data-k="low"></i>Under 75%</span><span><i data-k="m"></i>No data</span></div>
+ <div data-draw="pgrid"></div>
+</div>
+<div class="card" id="c-use" style="margin-top:var(--cds-gap-md)" hidden>
+ <h2>Where your solar goes</h2>
+ <div class="wxstatus" data-draw="usenote"></div>
+ <div class="key"><span><i data-k="ok"></i>Used at home</span><span><i data-k="1"></i>Sent to the grid</span></div>
+ <div class="chart" data-draw="use" role="img" aria-label="Solar used at home vs sent to the grid, by month">—</div>
+ <p class="sub">By month only, on purpose: day-by-day home use would show when the house is empty.</p>
 </div>
 <div class="stack">
 <div class="card" id="c-yoy">
@@ -244,7 +273,7 @@ dash.calc('yearly',{inputs:['solar'],
   return[...g].map(([y,rs])=>{const gen=d3.sum(rs,r=>+r.generated_kwh),sv=d3.sum(rs,r=>+r.saved),rr=rs.filter(r=>r.retail_rate!==''&&r.retail_rate!=null);
    return{year:y,months:rs.length,generated:gen,consumed:d3.sum(rs,r=>+r.consumed_kwh),bills:d3.sum(rs,r=>+r.total_cost),saved:sv,perkwh:sv/gen,retail:rr.length?d3.mean(rr,r=>+r.retail_rate):null}});}});
 const ok=s=>s.status==='ok'&&s.data&&s.data.length;
-document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='sun'?SUN:k==='cloud'?CLOUD:k==='band'?BAND:k==='low'?LOW:k==='hi'?HI:k==='snow'?SNOW:k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
+document.querySelectorAll('.key i').forEach(i=>{const k=i.dataset.k;i.style.background=k==='est'?'color-mix(in srgb,'+col(0)+' 40%,transparent)':k==='watch'?SUN:k==='sun'?SUN:k==='cloud'?CLOUD:k==='band'?BAND:k==='low'?LOW:k==='hi'?HI:k==='snow'?SNOW:k==='ok'?'var(--color-ok)':k==='r'?'var(--cds-chart-reference)':k==='m'?MUTED:col(+k)});
 const K=()=>dash.data('kpi');
 dash.draw('saved',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].saved):'—'});
 dash.draw('left',el=>{const s=K();el.textContent=ok(s)?usd(s.data[0].left):'—'});
@@ -319,6 +348,73 @@ dash.draw('perf',el=>{const rows=wxRows(),k=K();if(!rows){el.textContent='—';r
   svg.selectAll('circle.p').data(data).join('circle').attr('class','p').attr('cx',q=>x(q.d)).attr('cy',q=>y(cl(q.v))).attr('r',q=>q.r.status==='ok'?3.5:5).style('fill',q=>STC[q.r.status])
    .on('mousemove',(ev,q)=>show(ev,fmtM(q.d)+': made '+num(+q.r.generated_kwh)+' kWh, expected ~'+num(Math.round(q.r.expected/10)*10)+' ('+d3.format('.0%')(q.v)+')'+(q.r.snow>=0.5?' · '+d3.format('.0f')(q.r.snow)+' in snow':''))).on('mouseleave',hide);
   data.filter(q=>q.v>hi).forEach(q=>svg.append('text').attr('x',x(q.d)+7).attr('y',y(hi)+4).text(d3.format('.0%')(q.v)));})});
+// ---- Enphase data from Home Assistant (all optional) ----
+const EN=()=>store.en||{};
+const perKwh=()=>{const s=store.solar.slice(-12);return d3.sum(s,r=>+r.saved)/d3.sum(s,r=>+r.generated_kwh)};
+const fmtD=d3.utcFormat('%b %-d'),pDay=d3.utcParse('%Y-%m-%d');
+dash.draw('dyest',el=>{const d=EN().daily;el.textContent=d&&d.length?d3.format(',.1f')(+d[d.length-1].production_kwh)+' kWh':'—'});
+dash.draw('dyestsub',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='';return}const v=d.slice(-31,-1).map(r=>+r.production_kwh),last=+d[d.length-1].production_kwh,avg=d3.mean(v);
+ el.textContent=fmtD(pDay(d[d.length-1].date))+(v.length>=7?' · '+(last>=avg?pc(last/avg-1)+' above':pc(1-last/avg)+' below')+' the last 30 days’ average':'')});
+const monthRows=()=>{const d=EN().daily;if(!d||!d.length)return[];const m=d[d.length-1].date.slice(0,7);return d.filter(r=>r.date.startsWith(m))};
+dash.draw('dmonthlab',el=>{const r=monthRows();el.textContent=r.length?d3.utcFormat('%B')(pDay(r[0].date))+' so far ('+r.length+' days)':'This month so far'});
+dash.draw('dmonth',el=>{const r=monthRows();el.textContent=r.length?num(Math.round(d3.sum(r,q=>+q.production_kwh))):'—'});
+dash.draw('dsaved',el=>{const r=monthRows();el.textContent=r.length&&store.solar?usd(d3.sum(r,q=>+q.production_kwh)*perKwh()):'—'});
+dash.draw('dsavedsub',el=>{el.textContent=store.solar?'at '+usd2(perKwh())+' saved per kWh, the last 12 bills’ average':''});
+dash.draw('daily',el=>{const d=EN().daily;if(!d||!d.length){el.textContent='—';return}
+ const rows=d.slice(-90).map(r=>({d:pDay(r.date),v:+r.production_kwh,est:r.est==='1'}));
+ frame(el,200,(svg,w,h,show,hide)=>{
+  const x=d3.scaleUtc().domain([d3.utcDay.offset(rows[0].d,-1),d3.utcDay.offset(rows[rows.length-1].d,1)]).range([M.l,w-M.r]),y=d3.scaleLinear().domain([0,d3.max(rows,r=>r.v)*1.08]).range([h-M.b,M.t]);
+  axes(svg,x,y,w,h,d3.utcFormat('%b %-d'),num);
+  const bw=Math.max(1,(w-M.l-M.r)/(rows.length+2)-1);
+  svg.selectAll('rect.b').data(rows).join('rect').attr('class','b').attr('x',r=>x(r.d)-bw/2).attr('width',bw).attr('y',r=>y(r.v)).attr('height',r=>y(0)-y(r.v)).style('fill',col(0)).style('opacity',r=>r.est?0.4:1)
+   .on('mousemove',(ev,r)=>show(ev,d3.utcFormat('%a %b %-d')(r.d)+': '+d3.format(',.1f')(r.v)+' kWh'+(r.est?' (estimated)':''))).on('mouseleave',hide);})});
+// Panels: compare each with the median of its install group over the last 7 days.
+function panelModel(){const pd=EN().panels;if(!pd||!pd.length)return null;
+ const cols=pd.columns.slice(1),win=pd.slice(-7),life=(EN().last||{}).panels||{};
+ const tot=Object.fromEntries(cols.map(c=>{const v=win.map(r=>r[c]).filter(v=>v!==''&&v!=null).map(Number);return[c,v.length>=Math.min(5,win.length)?d3.sum(v)/v.length:null]}));
+ // Install groups: split where lifetime energy jumps (the original panels have run longer).
+ const known=cols.filter(c=>life[c]!=null).sort((a,b)=>life[b]-life[a]);let cut=-1,best=1.25;
+ for(let i=0;i+1<known.length;i++){const r=life[known[i]]/life[known[i+1]];if(r>best){best=r;cut=i}}
+ const older=new Set(cut>=0?known.slice(0,cut+1):[]),grp=c=>cut>=0?(older.has(c)?0:1):0;
+ const ex=K().data[0]&&K().data[0].expanded,names=cut>=0?['Original panels',ex?'Added '+fmtM(ex):'Added later']:['All panels'];
+ const groups=names.map((n,i)=>{const cs=cols.filter(c=>grp(c)===i),med=d3.median(cs,c=>tot[c]);
+  return{name:n,panels:cs.map(c=>({c,v:tot[c],pct:tot[c]==null||!med?null:tot[c]/med})).sort((a,b)=>d3.ascending(a.c,b.c))}}).filter(g=>g.panels.length);
+ return{groups,from:win[0].date,to:win[win.length-1].date}}
+const pcol=p=>p==null?MUTED:p>=0.9?'var(--color-ok)':p>=0.75?SUN:LOW;
+dash.draw('pgrid',el=>{const m=panelModel();el.replaceChildren();if(!m)return;
+ m.groups.forEach(g=>{const wrap=document.createElement('div');wrap.className='pgroup';const h=document.createElement('div');h.className='lab';h.textContent=g.name+' ('+g.panels.length+')';
+  const grid=document.createElement('div');grid.className='pgrid';
+  g.panels.forEach(p=>{const t=document.createElement('div');t.className='ptile';t.style.background=pcol(p.pct);
+   const b=document.createElement('b');b.textContent=p.pct==null?'—':d3.format('.0%')(p.pct);t.append(b,p.c);
+   t.title=p.c+': '+(p.v==null?'no data':d3.format('.2f')(p.v)+' kWh a day, '+d3.format('.0%')(p.pct)+' of the group median');grid.append(t)});
+  wrap.append(h,grid);el.append(wrap)})});
+dash.draw('pstatus',el=>{const m=panelModel();if(!m){el.textContent='';return}
+ const all=m.groups.flatMap(g=>g.panels),low=all.filter(p=>p.pct!=null&&p.pct<0.75),watch=all.filter(p=>p.pct!=null&&p.pct>=0.75&&p.pct<0.9),none=all.filter(p=>p.pct==null);
+ const span=fmtD(pDay(m.from))+'–'+fmtD(pDay(m.to));el.innerHTML='';const b=document.createElement('b');
+ if(!low.length&&!watch.length&&!none.length){b.textContent='All '+all.length+' panels are working normally. ';el.append(b,'Every panel made at least 90% of its group’s median, '+span+'.');return}
+ b.textContent=low.length?'Check '+low.map(p=>p.c).join(', ')+'. ':watch.length?'Keep an eye on '+watch.map(p=>p.c).join(', ')+'. ':'Some panels sent no data. ';
+ const parts=[];low.forEach(p=>parts.push(p.c+' made '+d3.format('.0%')(p.pct)+' of what similar panels made'));watch.forEach(p=>parts.push(p.c+' '+d3.format('.0%')(p.pct)));
+ if(none.length)parts.push(none.length+' panel'+(none.length>1?'s':'')+' sent no data ('+none.map(p=>p.c).join(', ')+')');
+ el.append(b,parts.join('; ')+', '+span+'. '+(low.length?'Look it up in the Enphase app; a panel this far behind its neighbours usually means a fault, shading or debris, not weather.':''))});
+// Monthly solar use, from the counters recorded on the first night of each month.
+function useModel(){const m=EN().months;if(!m||m.length<2)return null;const out=[];
+ for(let i=0;i+1<m.length;i++){const a=m[i],b=m[i+1];if([a,b].some(r=>r.export===''||r.consumption===''))continue;
+  const prod=b.production-a.production,exp=b.export-a.export,imp=b.import-a.import,cons=b.consumption-a.consumption;
+  if(!(prod>0)||exp<0)continue;const d=pDay(a.date);out.push({d,label:d.getUTCDate()<=3?fmtM(d):'From '+fmtD(d),prod,exp,self:Math.max(0,prod-exp),imp,cons})}
+ return out.length?out:null}
+dash.draw('usenote',el=>{const u=useModel();if(!u){el.textContent='';return}const r=u[u.length-1];
+ const rates=store.solar.filter(q=>q.retail_rate!=='').pop(),rr=+rates.retail_rate,og=+rates.overgen_rate,sh=r.self/r.prod;
+ el.innerHTML='';const b=document.createElement('b');b.textContent=r.label+': you used '+d3.format('.0%')(sh)+' of your solar at home. ';
+ el.append(b,num(Math.round(r.self))+' kWh used directly saved about '+usd(r.self*rr)+' at $'+rr.toFixed(3)+'/kWh; '+num(Math.round(r.exp))+' kWh sent to the grid earned about '+usd(r.exp*og)+' at $'+og.toFixed(3)+'/kWh. Each kWh moved from exporting to using at home (running the dishwasher or laundry or charging a car while the sun is up) is worth about $'+(rr-og).toFixed(2)+' more.')});
+dash.draw('use',el=>{const u=useModel();if(!u){el.textContent='—';return}
+ frame(el,220,(svg,w,h,show,hide)=>{
+  const x=d3.scaleBand().domain(u.map(r=>r.label)).range([M.l,w-M.r]).padding(0.3),y=d3.scaleLinear().domain([0,d3.max(u,r=>r.prod)*1.08]).range([h-M.b,M.t]);
+  svg.append('g').attr('transform',`translate(0,${h-M.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
+  svg.append('g').attr('transform',`translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(num).tickSizeOuter(0)).call(g=>g.selectAll('.tick line').clone().attr('x2',w-M.l-M.r).attr('stroke','var(--cds-chart-grid)'));
+  const tip=r=>r.label+': '+num(Math.round(r.prod))+' kWh made · '+num(Math.round(r.self))+' used at home ('+d3.format('.0%')(r.self/r.prod)+') · '+num(Math.round(r.exp))+' sent to grid · '+num(Math.round(r.imp))+' bought';
+  const bw=Math.min(x.bandwidth(),56),bx=r=>x(r.label)+(x.bandwidth()-bw)/2;
+  svg.selectAll('rect.s').data(u).join('rect').attr('class','s').attr('x',bx).attr('width',bw).attr('y',r=>y(r.self)).attr('height',r=>y(0)-y(r.self)).style('fill','var(--color-ok)').on('mousemove',(ev,r)=>show(ev,tip(r))).on('mouseleave',hide);
+  svg.selectAll('rect.e').data(u).join('rect').attr('class','e').attr('x',bx).attr('width',bw).attr('y',r=>y(r.prod)).attr('height',r=>y(r.self)-y(r.prod)).style('fill',col(1)).on('mousemove',(ev,r)=>show(ev,tip(r))).on('mouseleave',hide);})});
 function frame(el,h,build){
  const w=el.clientWidth||320;el.replaceChildren();
  const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('role','img').attr('aria-label',el.getAttribute('aria-label')||'');
@@ -392,10 +488,17 @@ const recompute=()=>calcs.forEach(([id,o])=>{store[id]=o.fn(...o.inputs.map(i=>s
 // meta.json is written by the deploy workflow; it is missing in a local preview, which is fine.
 const meta=fetch('data/meta.json').then(r=>r.ok?r.json():null).catch(()=>null);
 const wx=d3.csv('data/weather.csv').catch(()=>null);   // optional
-Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta,wx]).then(([solar,project,m,wxRows])=>{
+const opt=f=>d3.csv(f).catch(()=>null);
+const en=Promise.all([opt('data/enphase_daily.csv'),opt('data/panels_daily.csv'),d3.csv('data/enphase_months.csv',r=>({date:r.date,...Object.fromEntries(['production','consumption','import','export'].map(k=>[k,r[k]===''?'':+r[k]]))})).catch(()=>null),d3.json('data/enphase_last.json').catch(()=>null)])
+ .then(([daily,panels,months,last])=>({daily,panels,months,last}));
+Promise.all([d3.csv('data/solar.csv'),d3.csv('data/project.csv'),meta,wx,en]).then(([solar,project,m,wxRows,enData])=>{
+ store.en=enData;
  store.solar=solar;store.project=project;store.meta=m;store.wxRaw=wxRows;
  store.wx=addWeather(solar,wxRows);
  if(store.wx){const e=pj(project).expanded;wxModel(solar,e?parse(e):null)}
+ if(enData.daily&&enData.daily.length)document.getElementById('c-daily').hidden=false;
+ if(enData.panels&&enData.panels.length)document.getElementById('c-panels').hidden=false;
+ document.getElementById('c-use').hidden=!useModel();
  if(store.wx){document.getElementById('c-wx').style.display='';document.querySelectorAll('[data-wx]').forEach(o=>o.hidden=false)}
  store.observed=observedGrowth(solar);
  A.g=store.observed?Math.round(store.observed.g*1000)/1000:0.03;   // nearest 0.1%

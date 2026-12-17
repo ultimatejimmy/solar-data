@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "17 14 * * 1"   # Mondays, 14:17 UTC
   workflow_dispatch:         # lets you run it by hand from the Actions tab
+  repository_dispatch:       # Home Assistant's nightly Enphase upload
+    types: [enphase]
   push:
     branches: [main]
 
@@ -28,7 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Record the Enphase snapshot from Home Assistant
+        if: github.event_name == 'repository_dispatch'
+        run: python3 scripts/record_enphase.py "$GITHUB_EVENT_PATH" data
+
       - name: Download the sheet and update data/solar.csv
+        # On the nightly Home Assistant run, a sheet problem shouldn't lose the night's data.
+        continue-on-error: ${{ github.event_name == 'repository_dispatch' }}
         run: |
           curl -fsSL "https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=0" -o raw.csv
           python3 scripts/update_data.py raw.csv data/solar.csv
@@ -43,11 +51,11 @@ jobs:
 
       - name: Commit data if it changed
         run: |
-          if [ -n "$(git status --porcelain -- data/solar.csv data/weather.csv)" ]; then
+          if [ -n "$(git status --porcelain -- data/)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/solar.csv data/weather.csv
-            git commit -m "Refresh solar and weather data"
+            git add data/
+            git commit -m "Refresh solar data"
             git push
           fi
 
