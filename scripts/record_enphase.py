@@ -137,7 +137,13 @@ def main(event_path, data_dir):
     mh, mrows = read_csv(os.path.join(data_dir, "enphase_months.csv"))
     mh = mh or ["date", "production", "consumption", "import", "export"]
     month = (day + timedelta(days=1)).isoformat()[:7]   # the month this snapshot opens
-    if not any(r[0][:7] == month for r in mrows):
+    mark = [(day + timedelta(days=1)).isoformat(), fmt(prod), fmt(num(p.get("consumption"))),
+            fmt(num(p.get("import"))), fmt(num(p.get("export")))]
+    # If this month's mark predates the import/export sensors, replace it once with a complete one,
+    # so the first full period doesn't have to wait for next month.
+    if mrows and mrows[-1][0][:7] == month and (mrows[-1][3] == "" or mrows[-1][4] == "") and mark[3] and mark[4]:
+        mrows[-1] = mark
+    elif not any(r[0][:7] == month for r in mrows):
         mrows.append([(day + timedelta(days=1)).isoformat(), fmt(prod),
                       fmt(num(p.get("consumption"))), fmt(num(p.get("import"))), fmt(num(p.get("export")))])
 
